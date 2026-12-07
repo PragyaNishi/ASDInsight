@@ -1,0 +1,49 @@
+# ASDInsight Offline Training & Validation Configuration
+# Enforces participant-level (subject-grouped) cross-validation to prevent leakage.
+
+reproducibility:
+  random_seed: 42
+  deterministic_algorithms: true
+  artifacts_output_dir: "artifacts/models"
+  save_cv_predictions: true
+
+datasets:
+  raw_data_dir: "data/raw"
+  processed_data_dir: "data/processed"
+  supported_sources:
+    - "MMASD"
+    - "SSBD"
+    - "ChildPlay_Gaze"
+    - "DREAM"
+    - "MMDB_RTN"
+  require_subject_id: true
+  min_samples_per_subject: 1
+  drop_missing_target: true
+
+cross_validation:
+  strategy: "stratified_group_kfold"
+  n_splits: 5
+  group_column: "subject_id"
+  target_column: "label"
+  source_column: "dataset_source"
+  nested_cv: true
+  inner_n_splits: 3
+  enable_leave_one_dataset_out: true
+  enable_source_leakage_audit: true
+
+modeling:
+  candidate_models:
+    - "logistic_regression"
+    - "random_forest"
+    - "extra_trees"
+    - "hist_gradient_boosting"
+  class_weight: "balanced"
+  imputation_strategy: "median"
+  calibration_method: "sigmoid"
+  calibration_cv: 3
+  primary_metric: "roc_auc"
+  secondary_metrics:
+    - "average_precision"
+    - "brier_score"
+    - "balanced_accuracy"
+    - "expected_calibration_error"

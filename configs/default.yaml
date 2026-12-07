@@ -1,0 +1,68 @@
+# ASDInsight Default Runtime Configuration
+# Scope: Behavioral indicator screening support (non-diagnostic).
+
+app:
+  name: "ASDInsight"
+  environment: "local"
+  log_level: "INFO"
+  temp_dir: "tmp"
+  reports_dir: "reports"
+  temp_file_ttl_hours: 2
+
+video:
+  allowed_extensions:
+    - ".mp4"
+    - ".mov"
+    - ".avi"
+    - ".webm"
+  max_file_size_mb: 150
+  min_duration_sec: 10.0
+  max_duration_sec: 180.0
+  target_sample_fps: 15.0
+  max_sampled_frames: 2700
+  resize_max_width: 960
+  resize_max_height: 720
+
+quality:
+  min_width: 320
+  min_height: 240
+  min_fps: 10.0
+  min_brightness: 35.0
+  max_brightness: 230.0
+  min_blur_variance: 40.0
+  min_subject_coverage_ratio: 0.60
+  min_face_coverage_ratio: 0.45
+  min_pose_coverage_ratio: 0.55
+  max_consecutive_missing_frames: 30
+
+landmarks:
+  min_face_detection_confidence: 0.50
+  min_face_presence_confidence: 0.50
+  min_pose_detection_confidence: 0.50
+  min_pose_presence_confidence: 0.50
+  min_hand_detection_confidence: 0.50
+  min_hand_presence_confidence: 0.50
+  max_interpolation_gap_frames: 5
+  enable_primary_subject_tracking: true
+
+features:
+  schema_version: "1.0.0"
+  smoothing_window_frames: 5
+  min_valid_frame_ratio: 0.55
+  fft_min_freq_hz: 0.5
+  fft_max_freq_hz: 7.0
+
+inference:
+  model_bundle_dir: "artifacts/models/latest"
+  inconclusive_low_threshold: 0.35
+  inconclusive_high_threshold: 0.65
+  max_missing_feature_ratio: 0.25
+  disclaimer: >-
+    ASDInsight provides quantitative behavioral indicator observations for early
+    screening support and research only. It is not a medical or clinical diagnosis.
+    Consult a qualified pediatric specialist or clinician for formal evaluation.
+
+reporting:
+  chart_dpi: 150
+  top_shap_factors: 6
+  include_qa_details: true

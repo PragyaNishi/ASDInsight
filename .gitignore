@@ -1,0 +1,59 @@
+# Virtual environments
+.venv/
+venv/
+env/
+.conda/
+
+# Python bytecode and packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.egg
+
+# Testing and tooling caches
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# Datasets (sensitive / restricted access)
+data/
+!data/.gitkeep
+
+# Uploaded user videos, temporary files, and generated reports
+uploads/
+tmp/
+reports/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.pdf
+
+# Model artifacts and MediaPipe task binaries
+artifacts/
+*.joblib
+*.pkl
+*.onnx
+*.task
+*.tflite
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

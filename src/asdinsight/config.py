@@ -1,0 +1,316 @@
+"""Validated configuration loading for ASDInsight runtime and training pipelines."""
+
+from __future__ import annotations
+
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic_settings import (
+    BaseSettings,
+    InitSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_APP_CONFIG_PATH = PROJECT_ROOT / "configs" / "default.yaml"
+DEFAULT_TRAINING_CONFIG_PATH = PROJECT_ROOT / "configs" / "training.yaml"
+_YAML_DATA_CTX: ContextVar[dict[str, Any] | None] = ContextVar("_YAML_DATA_CTX", default=None)
+
+
+class _YamlBaseSettings(BaseSettings):
+    """Base settings class ensuring environment variables override YAML defaults."""
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        yaml_data = _YAML_DATA_CTX.get()
+        sources: list[PydanticBaseSettingsSource] = [
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+        ]
+        if yaml_data:
+            sources.append(InitSettingsSource(settings_cls, init_kwargs=yaml_data))
+        return tuple(sources)
+
+
+def _load_yaml_dict(path: Path) -> dict[str, Any]:
+    """Read a YAML file and return a top-level mapping."""
+    if not path.exists():
+        raise FileNotFoundError(f"Configuration file not found: {path}")
+    with path.open("r", encoding="utf-8") as handle:
+        data = yaml.safe_load(handle) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"Configuration root must be a YAML mapping in {path}")
+    return data
+
+
+class AppMetaConfig(BaseModel):
+    """General runtime application settings."""
+
+    name: str = "ASDInsight"
+    environment: Literal["local", "dev", "staging", "prod"] = "local"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    temp_dir: Path = Path("tmp")
+    reports_dir: Path = Path("reports")
+    temp_file_ttl_hours: int = Field(default=2, ge=1, le=168)
+
+
+class VideoConfig(BaseModel):
+    """Video ingestion and frame-sampling limits."""
+
+    allowed_extensions: list[str] = Field(
+        default_factory=lambda: [".mp4", ".mov", ".avi", ".webm"],
+        min_length=1,
+    )
+    max_file_size_mb: int = Field(default=150, ge=1, le=2048)
+    min_duration_sec: float = Field(default=10.0, gt=0.0)
+    max_duration_sec: float = Field(default=180.0, gt=0.0)
+    target_sample_fps: float = Field(default=15.0, gt=0.0, le=60.0)
+    max_sampled_frames: int = Field(default=2700, ge=1)
+    resize_max_width: int = Field(default=960, ge=160)
+    resize_max_height: int = Field(default=720, ge=120)
+
+    @field_validator("allowed_extensions")
+    @classmethod
+    def _normalize_extensions(cls, value: list[str]) -> list[str]:
+        normalized = []
+        for ext in value:
+            cleaned = ext.strip().lower()
+            if not cleaned.startswith("."):
+                cleaned = f".{cleaned}"
+            normalized.append(cleaned)
+        return normalized
+
+    @model_validator(mode="after")
+    def _validate_duration_bounds(self) -> VideoConfig:
+        if self.min_duration_sec >= self.max_duration_sec:
+            raise ValueError("video.min_duration_sec must be less than video.max_duration_sec")
+        return self
+
+
+class QualityConfig(BaseModel):
+    """Automated video quality assurance thresholds."""
+
+    min_width: int = Field(default=320, ge=64)
+    min_height: int = Field(default=240, ge=64)
+    min_fps: float = Field(default=10.0, gt=0.0)
+    min_brightness: float = Field(default=35.0, ge=0.0, le=255.0)
+    max_brightness: float = Field(default=230.0, ge=0.0, le=255.0)
+    min_blur_variance: float = Field(default=40.0, ge=0.0)
+    min_subject_coverage_ratio: float = Field(default=0.60, ge=0.0, le=1.0)
+    min_face_coverage_ratio: float = Field(default=0.45, ge=0.0, le=1.0)
+    min_pose_coverage_ratio: float = Field(default=0.55, ge=0.0, le=1.0)
+    max_consecutive_missing_frames: int = Field(default=30, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_brightness_bounds(self) -> QualityConfig:
+        if self.min_brightness >= self.max_brightness:
+            raise ValueError("quality.min_brightness must be less than quality.max_brightness")
+        return self
+
+
+class LandmarkConfig(BaseModel):
+    """MediaPipe landmark extraction and tracking configuration."""
+
+    min_face_detection_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    min_face_presence_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    min_pose_detection_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    min_pose_presence_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    min_hand_detection_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    min_hand_presence_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    max_interpolation_gap_frames: int = Field(default=5, ge=0, le=60)
+    enable_primary_subject_tracking: bool = True
+
+
+class FeatureConfig(BaseModel):
+    """Behavioral indicator feature engineering configuration."""
+
+    schema_version: str = Field(default="1.0.0", min_length=1)
+    smoothing_window_frames: int = Field(default=5, ge=1, le=61)
+    min_valid_frame_ratio: float = Field(default=0.55, ge=0.0, le=1.0)
+    fft_min_freq_hz: float = Field(default=0.5, gt=0.0)
+    fft_max_freq_hz: float = Field(default=7.0, gt=0.0)
+
+    @model_validator(mode="after")
+    def _validate_fft_band(self) -> FeatureConfig:
+        if self.fft_min_freq_hz >= self.fft_max_freq_hz:
+            raise ValueError("features.fft_min_freq_hz must be less than features.fft_max_freq_hz")
+        return self
+
+
+class InferenceConfig(BaseModel):
+    """Model bundle loading and screening tier thresholds."""
+
+    model_bundle_dir: Path = Path("artifacts/models/latest")
+    inconclusive_low_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
+    inconclusive_high_threshold: float = Field(default=0.65, ge=0.0, le=1.0)
+    max_missing_feature_ratio: float = Field(default=0.25, ge=0.0, le=1.0)
+    disclaimer: str = Field(
+        default=(
+            "ASDInsight provides quantitative behavioral indicator observations for "
+            "early screening support and research only. It is not a medical or "
+            "clinical diagnosis. Consult a qualified pediatric specialist or "
+            "clinician for formal evaluation."
+        ),
+        min_length=10,
+    )
+
+    @model_validator(mode="after")
+    def _validate_inconclusive_band(self) -> InferenceConfig:
+        if self.inconclusive_low_threshold >= self.inconclusive_high_threshold:
+            raise ValueError(
+                "inference.inconclusive_low_threshold must be less than "
+                "inference.inconclusive_high_threshold"
+            )
+        return self
+
+
+class ReportingConfig(BaseModel):
+    """PDF report and explanation chart settings."""
+
+    chart_dpi: int = Field(default=150, ge=72, le=600)
+    top_shap_factors: int = Field(default=6, ge=1, le=30)
+    include_qa_details: bool = True
+
+
+class AppConfig(_YamlBaseSettings):
+    """Top-level validated runtime configuration for ASDInsight."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="ASDINSIGHT_",
+        env_nested_delimiter="__",
+        extra="forbid",
+    )
+
+    app: AppMetaConfig = Field(default_factory=AppMetaConfig)
+    video: VideoConfig = Field(default_factory=VideoConfig)
+    quality: QualityConfig = Field(default_factory=QualityConfig)
+    landmarks: LandmarkConfig = Field(default_factory=LandmarkConfig)
+    features: FeatureConfig = Field(default_factory=FeatureConfig)
+    inference: InferenceConfig = Field(default_factory=InferenceConfig)
+    reporting: ReportingConfig = Field(default_factory=ReportingConfig)
+
+
+class ReproducibilityConfig(BaseModel):
+    """Deterministic training and artifact provenance settings."""
+
+    random_seed: int = Field(default=42, ge=0)
+    deterministic_algorithms: bool = True
+    artifacts_output_dir: Path = Path("artifacts/models")
+    save_cv_predictions: bool = True
+
+
+class DatasetConfig(BaseModel):
+    """Dataset paths and participant-ID enforcement settings."""
+
+    raw_data_dir: Path = Path("data/raw")
+    processed_data_dir: Path = Path("data/processed")
+    supported_sources: list[str] = Field(
+        default_factory=lambda: ["MMASD", "SSBD", "ChildPlay_Gaze", "DREAM", "MMDB_RTN"],
+        min_length=1,
+    )
+    require_subject_id: bool = True
+    min_samples_per_subject: int = Field(default=1, ge=1)
+    drop_missing_target: bool = True
+
+
+class CrossValidationConfig(BaseModel):
+    """Participant-level (subject-grouped) cross-validation configuration."""
+
+    strategy: Literal["stratified_group_kfold", "group_kfold", "leave_one_group_out"] = (
+        "stratified_group_kfold"
+    )
+    n_splits: int = Field(default=5, ge=2, le=20)
+    group_column: str = Field(default="subject_id", min_length=1)
+    target_column: str = Field(default="label", min_length=1)
+    source_column: str = Field(default="dataset_source", min_length=1)
+    nested_cv: bool = True
+    inner_n_splits: int = Field(default=3, ge=2, le=10)
+    enable_leave_one_dataset_out: bool = True
+    enable_source_leakage_audit: bool = True
+
+
+class ModelTrainingConfig(BaseModel):
+    """Candidate estimator, calibration, and evaluation metric settings."""
+
+    candidate_models: list[
+        Literal[
+            "logistic_regression",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+        ]
+    ] = Field(
+        default_factory=lambda: [
+            "logistic_regression",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+        ],
+        min_length=1,
+    )
+    class_weight: Literal["balanced"] | None = "balanced"
+    imputation_strategy: Literal["median", "mean"] = "median"
+    calibration_method: Literal["sigmoid", "isotonic"] = "sigmoid"
+    calibration_cv: int = Field(default=3, ge=2, le=10)
+    primary_metric: Literal["roc_auc", "average_precision", "balanced_accuracy"] = "roc_auc"
+    secondary_metrics: list[str] = Field(
+        default_factory=lambda: [
+            "average_precision",
+            "brier_score",
+            "balanced_accuracy",
+            "expected_calibration_error",
+        ]
+    )
+
+
+class TrainingConfig(_YamlBaseSettings):
+    """Top-level validated offline training and cross-validation configuration."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="ASDINSIGHT_TRAIN_",
+        env_nested_delimiter="__",
+        extra="forbid",
+    )
+
+    reproducibility: ReproducibilityConfig = Field(default_factory=ReproducibilityConfig)
+    datasets: DatasetConfig = Field(default_factory=DatasetConfig)
+    cross_validation: CrossValidationConfig = Field(default_factory=CrossValidationConfig)
+    modeling: ModelTrainingConfig = Field(default_factory=ModelTrainingConfig)
+
+
+def _load_settings(
+    settings_cls: type[_YamlBaseSettings],
+    path: Path | str | None,
+    default_path: Path,
+) -> Any:
+    """Load YAML defaults into context so env vars take precedence over YAML."""
+    config_path = Path(path) if path is not None else default_path
+    raw = _load_yaml_dict(config_path)
+    token = _YAML_DATA_CTX.set(raw)
+    try:
+        return settings_cls()
+    finally:
+        _YAML_DATA_CTX.reset(token)
+
+
+def load_app_config(path: Path | str | None = None) -> AppConfig:
+    """Load and validate runtime configuration from YAML plus environment overrides."""
+    return _load_settings(AppConfig, path, DEFAULT_APP_CONFIG_PATH)
+
+
+def load_training_config(path: Path | str | None = None) -> TrainingConfig:
+    """Load and validate training configuration from YAML plus environment overrides."""
+    return _load_settings(TrainingConfig, path, DEFAULT_TRAINING_CONFIG_PATH)
