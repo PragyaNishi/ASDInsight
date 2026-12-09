@@ -113,8 +113,17 @@ UpperBodyJointName = Literal[
 SkeletonSourceFormat = Literal[
     "mediapipe_pose",
     "openpose_body25",
+    "openpose_coco18",
     "kinect_v2",
     "canonical",
+]
+
+DatasetSourceName = Literal[
+    "MMASD",
+    "SSBD",
+    "ChildPlay_Gaze",
+    "DREAM",
+    "MMDB_RTN",
 ]
 
 
@@ -335,3 +344,98 @@ class ExplanationReport(_StrictSchema):
     domain_attributions: dict[str, float] = Field(default_factory=dict)
     narrative_summary: str = Field(min_length=1)
     disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
+
+
+class DatasetLimitMetadata(_StrictSchema):
+    """Documents cohort scope, diagnostic limitations, and recording biases per dataset."""
+
+    source: DatasetSourceName
+    cohort_scope: str = Field(min_length=1)
+    diagnosis_label_scope: str = Field(min_length=1)
+    age_range_notes: str = Field(min_length=1)
+    recording_notes: str = Field(min_length=1)
+    known_limitations: list[str] = Field(default_factory=list)
+    requires_dua: bool = True
+
+
+class NormalizedSampleRecord(_StrictSchema):
+    """Harmonized dataset sample linking participant identity, normalized frames, and annotations."""
+
+    sample_id: str = Field(min_length=1)
+    dataset_source: DatasetSourceName
+    subject_id: str = Field(min_length=1)
+    session_id: str | None = None
+    source_format: SkeletonSourceFormat = "canonical"
+    label: int | str | None = None
+    activity_label: str | None = None
+    ados_scores: dict[str, float] = Field(default_factory=dict)
+    video_path: str | None = None
+    frames: list[FrameLandmarks] = Field(default_factory=list)
+    gaze_annotations: list[dict[str, float | str | None]] = Field(default_factory=list)
+    audio_cues: list[AudioCueEvent] = Field(default_factory=list)
+    metadata: dict[str, str | float | int | None] = Field(default_factory=dict)
+
+
+class DatasetLoadReport(_StrictSchema):
+    """Summary of loading a permitted dataset from local disk."""
+
+    dataset_source: DatasetSourceName
+    root_dir: str = Field(min_length=1)
+    available_on_disk: bool
+    num_records: int = Field(ge=0)
+    num_subjects: int = Field(ge=0)
+    records: list[NormalizedSampleRecord] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    limit_metadata: DatasetLimitMetadata
+
+
+class ParticipantSplit(_StrictSchema):
+    """Participant-grouped split indices guaranteeing zero subject overlap."""
+
+    fold_index: int = Field(ge=0)
+    split_name: str = Field(min_length=1)
+    strategy: str = Field(min_length=1)
+    train_indices: list[int] = Field(default_factory=list)
+    val_indices: list[int] = Field(default_factory=list)
+    test_indices: list[int] = Field(default_factory=list)
+    train_subjects: list[str] = Field(default_factory=list)
+    val_subjects: list[str] = Field(default_factory=list)
+    test_subjects: list[str] = Field(default_factory=list)
+
+
+class FormatStabilityMetrics(_StrictSchema):
+    """E1 per-format keypoint availability and temporal torso stability metrics."""
+
+    source_format: SkeletonSourceFormat
+    num_samples: int = Field(ge=0)
+    num_frames: int = Field(ge=0)
+    mean_joint_availability: float = Field(ge=0.0, le=1.0)
+    min_sample_joint_availability: float = Field(ge=0.0, le=1.0)
+    interpolated_frame_ratio: float = Field(ge=0.0, le=1.0)
+    torso_length_cv: float | None = Field(default=None, ge=0.0)
+    per_joint_availability: dict[UpperBodyJointName, float] = Field(default_factory=dict)
+    low_availability_samples: list[str] = Field(default_factory=list)
+
+
+class E1FormatStabilityReport(_StrictSchema):
+    """E1 evaluation summary comparing keypoint availability and stability across formats."""
+
+    total_samples: int = Field(ge=0)
+    min_joint_availability_threshold: float = Field(ge=0.0, le=1.0)
+    formats: dict[SkeletonSourceFormat, FormatStabilityMetrics] = Field(default_factory=dict)
+    passed: bool
+    warnings: list[str] = Field(default_factory=list)
+
+
+class E2IndicatorValidationReport(_StrictSchema):
+    """E2 indicator extraction sanity checks and train-only reference statistics."""
+
+    num_samples: int = Field(ge=0)
+    num_successful_extractions: int = Field(ge=0)
+    missing_indicator_rates: dict[str, float] = Field(default_factory=dict)
+    domain_summary_stats: dict[str, dict[str, float | None]] = Field(default_factory=dict)
+    sanity_checks_passed: bool
+    sanity_failures: list[str] = Field(default_factory=list)
+    train_only_reference_quantiles: dict[str, dict[str, float]] = Field(default_factory=dict)
+    train_subject_count: int = Field(default=0, ge=0)
+    warnings: list[str] = Field(default_factory=list)

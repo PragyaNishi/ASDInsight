@@ -19,6 +19,10 @@ datasets:
   require_subject_id: true
   min_samples_per_subject: 1
   drop_missing_target: true
+  train_fraction: 0.70
+  val_fraction: 0.15
+  test_fraction: 0.15
+  e1_min_joint_availability: 0.50
 
 cross_validation:
   strategy: "stratified_group_kfold"

@@ -48,6 +48,17 @@ SKELETON_FORMAT_MAPS: dict[SkeletonSourceFormat, dict[UpperBodyJointName, int]] 
         "left_hip": 12,
         "right_hip": 9,
     },
+    "openpose_coco18": {
+        "head": 0,
+        "left_shoulder": 5,
+        "right_shoulder": 2,
+        "left_elbow": 6,
+        "right_elbow": 3,
+        "left_wrist": 7,
+        "right_wrist": 4,
+        "left_hip": 11,
+        "right_hip": 8,
+    },
     "kinect_v2": {
         "head": 3,
         "left_shoulder": 4,

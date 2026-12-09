@@ -271,6 +271,19 @@ class DatasetConfig(BaseModel):
     require_subject_id: bool = True
     min_samples_per_subject: int = Field(default=1, ge=1)
     drop_missing_target: bool = True
+    train_fraction: float = Field(default=0.70, gt=0.0, lt=1.0)
+    val_fraction: float = Field(default=0.15, ge=0.0, lt=1.0)
+    test_fraction: float = Field(default=0.15, gt=0.0, lt=1.0)
+    e1_min_joint_availability: float = Field(default=0.50, ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _validate_split_fractions(self) -> DatasetConfig:
+        total = self.train_fraction + self.val_fraction + self.test_fraction
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError(
+                f"datasets split fractions must sum to 1.0, got {total:.4f}"
+            )
+        return self
 
 
 class CrossValidationConfig(BaseModel):
