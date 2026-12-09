@@ -188,6 +188,14 @@ class LandmarkExtractionResult(_StrictSchema):
         return self
 
 
+class AudioCueEvent(_StrictSchema):
+    """Optional audio-onset cue metadata (e.g., name call) for response-to-name analysis."""
+
+    onset_sec: float = Field(ge=0.0)
+    cue_label: str = Field(default="name_call", min_length=1)
+    source: Literal["explicit", "mmdb_rtn", "synthetic_test"] = "explicit"
+
+
 class BehavioralFeatures(_StrictSchema):
     """Interpretable behavioral indicators grouped by clinical-behavioral domain."""
 
@@ -199,11 +207,21 @@ class BehavioralFeatures(_StrictSchema):
     facial_affect: dict[str, float | None] = Field(default_factory=dict)
     motor_repetitive: dict[str, float | None] = Field(default_factory=dict)
     posture_gesture: dict[str, float | None] = Field(default_factory=dict)
+    response_to_name: dict[str, float | None] = Field(default_factory=dict)
     missing_feature_ratio: float = Field(ge=0.0, le=1.0)
+    exploratory_domains: list[str] = Field(default_factory=lambda: ["facial_affect"])
+    excluded_from_risk_score: list[str] = Field(default_factory=lambda: ["facial_affect"])
+    warnings: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _validate_finite_features(self) -> BehavioralFeatures:
-        for domain_name in ("gaze_head", "facial_affect", "motor_repetitive", "posture_gesture"):
+        for domain_name in (
+            "gaze_head",
+            "facial_affect",
+            "motor_repetitive",
+            "posture_gesture",
+            "response_to_name",
+        ):
             mapping = getattr(self, domain_name)
             for key, val in mapping.items():
                 if val is not None and not math.isfinite(val):
@@ -212,14 +230,39 @@ class BehavioralFeatures(_StrictSchema):
                     )
         return self
 
-    def to_flat_dict(self) -> dict[str, float | None]:
-        """Return a flat domain-prefixed dictionary of all engineered indicators."""
+    def to_flat_dict(self, include_exploratory: bool = True) -> dict[str, float | None]:
+        """Return a flat domain-prefixed dictionary of engineered behavioral indicators."""
+        excluded = set() if include_exploratory else set(self.excluded_from_risk_score)
         flat: dict[str, float | None] = {}
-        for domain_name in ("gaze_head", "facial_affect", "motor_repetitive", "posture_gesture"):
+        for domain_name in (
+            "gaze_head",
+            "facial_affect",
+            "motor_repetitive",
+            "posture_gesture",
+            "response_to_name",
+        ):
+            if domain_name in excluded:
+                continue
             mapping = getattr(self, domain_name)
             for key, val in mapping.items():
                 flat[f"{domain_name}__{key}"] = val
         return flat
+
+    def to_model_feature_dict(self) -> dict[str, float | None]:
+        """Return flat indicators excluding exploratory domains reserved out of risk scoring."""
+        return self.to_flat_dict(include_exploratory=False)
+
+
+class FeatureExtractionResult(_StrictSchema):
+    """End-to-end Phase 3 behavioral indicator extraction outcome."""
+
+    video_id: str = Field(min_length=1)
+    schema_version: str = Field(min_length=1)
+    success: bool
+    features: BehavioralFeatures
+    warnings: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    error_message: str | None = None
 
 
 class Prediction(_StrictSchema):

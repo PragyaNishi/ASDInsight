@@ -153,11 +153,47 @@ class FeatureConfig(BaseModel):
     min_valid_frame_ratio: float = Field(default=0.55, ge=0.0, le=1.0)
     fft_min_freq_hz: float = Field(default=0.5, gt=0.0)
     fft_max_freq_hz: float = Field(default=7.0, gt=0.0)
+    max_consecutive_gap_sec: float = Field(default=0.5, gt=0.0, le=10.0)
+    min_segment_frames: int = Field(default=8, ge=3, le=300)
+
+    # Eye contact / gaze cone thresholds
+    gaze_max_yaw_deg: float = Field(default=20.0, gt=0.0, le=90.0)
+    gaze_max_pitch_deg: float = Field(default=18.0, gt=0.0, le=90.0)
+    gaze_max_iris_offset_ratio: float = Field(default=0.25, gt=0.0, le=1.0)
+
+    # Repetitive movement autocorrelation bounds
+    autocorr_min_lag_sec: float = Field(default=0.15, gt=0.0)
+    autocorr_max_lag_sec: float = Field(default=2.0, gt=0.0)
+    autocorr_min_peak: float = Field(default=0.30, ge=0.0, le=1.0)
+
+    # Gesture detection thresholds
+    pointing_min_arm_extension_ratio: float = Field(default=0.70, gt=0.0, le=3.0)
+    pointing_min_hold_sec: float = Field(default=0.40, gt=0.0, le=10.0)
+    wave_min_cycles: int = Field(default=2, ge=1, le=20)
+    wave_min_freq_hz: float = Field(default=0.8, gt=0.0)
+    wave_max_freq_hz: float = Field(default=5.0, gt=0.0)
+    showing_min_wrist_elevation_ratio: float = Field(default=0.15, ge=-1.0, le=2.0)
+    showing_min_hold_sec: float = Field(default=0.50, gt=0.0, le=10.0)
+    gesture_cooldown_sec: float = Field(default=0.50, ge=0.0, le=10.0)
+
+    # Conditional response-to-name orienting thresholds
+    response_window_sec: float = Field(default=4.0, gt=0.0, le=30.0)
+    response_baseline_window_sec: float = Field(default=0.5, gt=0.0, le=5.0)
+    response_min_yaw_delta_deg: float = Field(default=12.0, gt=0.0, le=90.0)
+
+    # Exploratory domains (explicitly excluded from ML risk scoring)
+    include_exploratory_facial_affect: bool = True
 
     @model_validator(mode="after")
-    def _validate_fft_band(self) -> FeatureConfig:
+    def _validate_feature_bounds(self) -> FeatureConfig:
         if self.fft_min_freq_hz >= self.fft_max_freq_hz:
             raise ValueError("features.fft_min_freq_hz must be less than features.fft_max_freq_hz")
+        if self.autocorr_min_lag_sec >= self.autocorr_max_lag_sec:
+            raise ValueError(
+                "features.autocorr_min_lag_sec must be less than features.autocorr_max_lag_sec"
+            )
+        if self.wave_min_freq_hz >= self.wave_max_freq_hz:
+            raise ValueError("features.wave_min_freq_hz must be less than features.wave_max_freq_hz")
         return self
 
 
