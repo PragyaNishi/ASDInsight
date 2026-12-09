@@ -122,15 +122,26 @@ class QualityConfig(BaseModel):
 
 
 class LandmarkConfig(BaseModel):
-    """MediaPipe landmark extraction and tracking configuration."""
+    """MediaPipe landmark extraction, harmonization, and normalization configuration."""
 
+    schema_version: str = Field(default="1.0.0", min_length=1)
+    static_image_mode: bool = False
+    pose_model_complexity: Literal[0, 1, 2] = 1
+    refine_face_landmarks: bool = True
+    max_num_faces: int = Field(default=2, ge=1, le=5)
+    max_num_hands: int = Field(default=2, ge=1, le=4)
     min_face_detection_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
     min_face_presence_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
     min_pose_detection_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
     min_pose_presence_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
     min_hand_detection_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
     min_hand_presence_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
+    min_landmark_visibility: float = Field(default=0.50, ge=0.0, le=1.0)
     max_interpolation_gap_frames: int = Field(default=5, ge=0, le=60)
+    smoothing_method: Literal["ema", "moving_average", "none"] = "ema"
+    smoothing_alpha: float = Field(default=0.60, gt=0.0, le=1.0)
+    smoothing_window_frames: int = Field(default=5, ge=1, le=31)
+    normalization_eps: float = Field(default=1e-4, gt=0.0, le=0.1)
     enable_primary_subject_tracking: bool = True
 
 

@@ -98,6 +98,36 @@ class LandmarkPoint(_StrictSchema):
         return self
 
 
+UpperBodyJointName = Literal[
+    "head",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_hip",
+    "right_hip",
+]
+
+SkeletonSourceFormat = Literal[
+    "mediapipe_pose",
+    "openpose_body25",
+    "kinect_v2",
+    "canonical",
+]
+
+
+class UpperBodySkeleton(_StrictSchema):
+    """Canonical upper-body joint representation harmonized across pose backends."""
+
+    source_format: SkeletonSourceFormat = "mediapipe_pose"
+    joints: dict[UpperBodyJointName, LandmarkPoint | None] = Field(default_factory=dict)
+    torso_center: LandmarkPoint | None = None
+    torso_length: float | None = Field(default=None, ge=0.0)
+    valid_joint_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
 class FrameLandmarks(_StrictSchema):
     """Multimodal MediaPipe landmarks extracted for one sampled frame."""
 
@@ -105,13 +135,57 @@ class FrameLandmarks(_StrictSchema):
     timestamp_sec: float = Field(ge=0.0)
     subject_detected: bool
     subject_track_id: int | None = Field(default=None, ge=0)
+    face_detected: bool = False
+    pose_detected: bool = False
+    left_hand_detected: bool = False
+    right_hand_detected: bool = False
     face_landmarks: list[LandmarkPoint] = Field(default_factory=list)
+    iris_left_landmarks: list[LandmarkPoint] = Field(default_factory=list)
+    iris_right_landmarks: list[LandmarkPoint] = Field(default_factory=list)
     pose_landmarks: list[LandmarkPoint] = Field(default_factory=list)
     left_hand_landmarks: list[LandmarkPoint] = Field(default_factory=list)
     right_hand_landmarks: list[LandmarkPoint] = Field(default_factory=list)
+    upper_body: UpperBodySkeleton | None = None
     head_pose_euler: dict[str, float] | None = None
     facial_blendshapes: dict[str, float] = Field(default_factory=dict)
+    mean_pose_visibility: float | None = Field(default=None, ge=0.0, le=1.0)
+    torso_scale: float | None = Field(default=None, gt=0.0)
     normalized: bool = False
+    is_interpolated: bool = False
+    is_smoothed: bool = False
+
+
+class LandmarkExtractionResult(_StrictSchema):
+    """Aggregated landmark sequence, coverage summary, and diagnostics for a video."""
+
+    video_id: str = Field(min_length=1)
+    schema_version: str = Field(min_length=1)
+    success: bool
+    total_frames: int = Field(ge=0)
+    frames_with_subject: int = Field(ge=0)
+    frames_with_face: int = Field(ge=0)
+    frames_with_pose: int = Field(ge=0)
+    frames_with_left_hand: int = Field(ge=0)
+    frames_with_right_hand: int = Field(ge=0)
+    subject_coverage_ratio: float = Field(ge=0.0, le=1.0)
+    face_coverage_ratio: float = Field(ge=0.0, le=1.0)
+    pose_coverage_ratio: float = Field(ge=0.0, le=1.0)
+    max_consecutive_missing_frames: int = Field(ge=0)
+    mean_pose_visibility: float | None = Field(default=None, ge=0.0, le=1.0)
+    frames: list[FrameLandmarks] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    error_message: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_counts(self) -> LandmarkExtractionResult:
+        if self.frames_with_subject > self.total_frames:
+            raise ValueError("frames_with_subject cannot exceed total_frames")
+        if self.frames_with_face > self.total_frames:
+            raise ValueError("frames_with_face cannot exceed total_frames")
+        if self.frames_with_pose > self.total_frames:
+            raise ValueError("frames_with_pose cannot exceed total_frames")
+        return self
 
 
 class BehavioralFeatures(_StrictSchema):
