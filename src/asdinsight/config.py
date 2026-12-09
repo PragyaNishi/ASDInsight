@@ -302,6 +302,47 @@ class CrossValidationConfig(BaseModel):
     enable_source_leakage_audit: bool = True
 
 
+class AugmentationConfig(BaseModel):
+    """Training-fold-only pose-space augmentation settings."""
+
+    enabled: bool = True
+    copies_per_sample: int = Field(default=2, ge=0, le=20)
+    jitter_std: float = Field(default=0.015, ge=0.0, le=0.2)
+    scale_min: float = Field(default=0.90, gt=0.1, le=2.0)
+    scale_max: float = Field(default=1.10, gt=0.1, le=3.0)
+    max_rotation_deg: float = Field(default=10.0, ge=0.0, le=45.0)
+    temporal_crop_min_ratio: float = Field(default=0.75, gt=0.1, le=1.0)
+
+    @model_validator(mode="after")
+    def _validate_scale_bounds(self) -> AugmentationConfig:
+        if self.scale_min > self.scale_max:
+            raise ValueError("augmentation.scale_min must be <= augmentation.scale_max")
+        return self
+
+
+class ThresholdTuningConfig(BaseModel):
+    """Validation-fold-only sensitivity-oriented threshold tuning settings."""
+
+    target_sensitivity: float = Field(default=0.80, gt=0.0, le=1.0)
+    min_specificity: float = Field(default=0.30, ge=0.0, le=1.0)
+
+
+class ModelSelectionConfig(BaseModel):
+    """Parsimonious model selection and bootstrap CI evaluation settings."""
+
+    rule: Literal["1_se_parsimony", "best_score"] = "1_se_parsimony"
+    bootstrap_samples: int = Field(default=200, ge=20, le=5000)
+    bootstrap_confidence_level: float = Field(default=0.95, gt=0.5, lt=1.0)
+
+
+class ExplainabilityConfig(BaseModel):
+    """SHAP and sequence saliency explanation settings."""
+
+    top_k_features: int = Field(default=6, ge=1, le=30)
+    kernel_background_samples: int = Field(default=50, ge=5, le=500)
+    run_sanity_check: bool = True
+
+
 class ModelTrainingConfig(BaseModel):
     """Candidate estimator, calibration, and evaluation metric settings."""
 
@@ -309,22 +350,30 @@ class ModelTrainingConfig(BaseModel):
         Literal[
             "logistic_regression",
             "random_forest",
+            "svm_rbf",
             "extra_trees",
             "hist_gradient_boosting",
+            "temporal_cnn_gru",
+            "temporal_stgcn_attention",
         ]
     ] = Field(
         default_factory=lambda: [
             "logistic_regression",
             "random_forest",
+            "svm_rbf",
             "extra_trees",
             "hist_gradient_boosting",
         ],
         min_length=1,
     )
+    enable_temporal_models: bool = False
+    temporal_backend: Literal["numpy_sklearn", "torch"] = "numpy_sklearn"
+    max_sequence_frames: int = Field(default=64, ge=8, le=512)
     class_weight: Literal["balanced"] | None = "balanced"
     imputation_strategy: Literal["median", "mean"] = "median"
     calibration_method: Literal["sigmoid", "isotonic"] = "sigmoid"
     calibration_cv: int = Field(default=3, ge=2, le=10)
+    calibrate_probabilities: bool = True
     primary_metric: Literal["roc_auc", "average_precision", "balanced_accuracy"] = "roc_auc"
     secondary_metrics: list[str] = Field(
         default_factory=lambda: [
@@ -334,6 +383,10 @@ class ModelTrainingConfig(BaseModel):
             "expected_calibration_error",
         ]
     )
+    augmentation: AugmentationConfig = Field(default_factory=AugmentationConfig)
+    threshold_tuning: ThresholdTuningConfig = Field(default_factory=ThresholdTuningConfig)
+    selection: ModelSelectionConfig = Field(default_factory=ModelSelectionConfig)
+    explainability: ExplainabilityConfig = Field(default_factory=ExplainabilityConfig)
 
 
 class TrainingConfig(_YamlBaseSettings):

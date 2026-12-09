@@ -39,15 +39,39 @@ modeling:
   candidate_models:
     - "logistic_regression"
     - "random_forest"
+    - "svm_rbf"
     - "extra_trees"
     - "hist_gradient_boosting"
+  enable_temporal_models: false
+  temporal_backend: "numpy_sklearn"
+  max_sequence_frames: 64
   class_weight: "balanced"
   imputation_strategy: "median"
   calibration_method: "sigmoid"
   calibration_cv: 3
+  calibrate_probabilities: true
   primary_metric: "roc_auc"
   secondary_metrics:
     - "average_precision"
     - "brier_score"
     - "balanced_accuracy"
     - "expected_calibration_error"
+  augmentation:
+    enabled: true
+    copies_per_sample: 2
+    jitter_std: 0.015
+    scale_min: 0.90
+    scale_max: 1.10
+    max_rotation_deg: 10.0
+    temporal_crop_min_ratio: 0.75
+  threshold_tuning:
+    target_sensitivity: 0.80
+    min_specificity: 0.30
+  selection:
+    rule: "1_se_parsimony"
+    bootstrap_samples: 200
+    bootstrap_confidence_level: 0.95
+  explainability:
+    top_k_features: 6
+    kernel_background_samples: 50
+    run_sanity_check: true

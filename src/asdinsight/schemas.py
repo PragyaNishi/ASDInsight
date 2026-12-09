@@ -439,3 +439,88 @@ class E2IndicatorValidationReport(_StrictSchema):
     train_only_reference_quantiles: dict[str, dict[str, float]] = Field(default_factory=dict)
     train_subject_count: int = Field(default=0, ge=0)
     warnings: list[str] = Field(default_factory=list)
+
+
+class ConfidenceInterval(_StrictSchema):
+    """Bootstrap percentile confidence interval for an evaluation metric."""
+
+    lower: float
+    upper: float
+    confidence_level: float = Field(default=0.95, gt=0.0, lt=1.0)
+
+
+class EvaluationMetrics(_StrictSchema):
+    """Screening classification and calibration metrics on out-of-fold or held-out predictions."""
+
+    sensitivity: float = Field(ge=0.0, le=1.0)
+    specificity: float = Field(ge=0.0, le=1.0)
+    precision: float = Field(ge=0.0, le=1.0)
+    f1_score: float = Field(ge=0.0, le=1.0)
+    roc_auc: float | None = Field(default=None, ge=0.0, le=1.0)
+    balanced_accuracy: float = Field(ge=0.0, le=1.0)
+    brier_score: float = Field(ge=0.0, le=1.0)
+    ece: float = Field(ge=0.0, le=1.0)
+    threshold_used: float = Field(ge=0.0, le=1.0)
+    num_samples: int = Field(ge=0)
+    positive_count: int = Field(ge=0)
+    negative_count: int = Field(ge=0)
+    bootstrap_cis: dict[str, ConfidenceInterval] = Field(default_factory=dict)
+
+
+class SubgroupMetrics(_StrictSchema):
+    """Subgroup evaluation breakdown across dataset source or participant metadata."""
+
+    subgroup_column: str = Field(min_length=1)
+    subgroup_value: str = Field(min_length=1)
+    metrics: EvaluationMetrics
+
+
+class ModelCandidateResult(_StrictSchema):
+    """Participant-level CV evaluation summary for a single candidate model family."""
+
+    model_name: str = Field(min_length=1)
+    complexity_rank: int = Field(ge=1)
+    cv_primary_scores: list[float] = Field(default_factory=list)
+    mean_cv_score: float
+    se_cv_score: float = Field(ge=0.0)
+    tuned_threshold: float = Field(ge=0.0, le=1.0)
+    oof_metrics: EvaluationMetrics
+    subgroup_metrics: list[SubgroupMetrics] = Field(default_factory=list)
+
+
+class ModelSelectionReport(_StrictSchema):
+    """Model comparison and 1-SE parsimony rule selection summary."""
+
+    primary_metric: str = Field(min_length=1)
+    best_model_name: str = Field(min_length=1)
+    best_mean_score: float
+    best_se_score: float = Field(ge=0.0)
+    one_se_threshold: float
+    selected_model_name: str = Field(min_length=1)
+    selection_rule: Literal["1_se_parsimony", "best_score"] = "1_se_parsimony"
+    candidates: list[ModelCandidateResult] = Field(default_factory=list)
+
+
+class SequenceAttributionSummary(_StrictSchema):
+    """Spatial joint and temporal saliency attribution summary for sequence models."""
+
+    video_id: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+    top_joints: dict[str, float] = Field(default_factory=dict)
+    temporal_saliency: list[float] = Field(default_factory=list)
+    sanity_check_passed: bool
+    sanity_check_details: str = Field(min_length=1)
+
+
+class TrainedModelMetadata(_StrictSchema):
+    """Serialized artifact provenance, feature schema, and non-diagnostic framing."""
+
+    model_version: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+    feature_schema_version: str = Field(min_length=1)
+    feature_names: list[str] = Field(default_factory=list)
+    excluded_domains: list[str] = Field(default_factory=lambda: ["facial_affect"])
+    decision_threshold: float = Field(ge=0.0, le=1.0)
+    is_calibrated: bool = False
+    selection_report: ModelSelectionReport
+    disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
