@@ -59,6 +59,17 @@ SKELETON_FORMAT_MAPS: dict[SkeletonSourceFormat, dict[UpperBodyJointName, int]] 
         "left_hip": 11,
         "right_hip": 8,
     },
+    "romp_smpl24": {
+        "head": 15,
+        "left_shoulder": 16,
+        "right_shoulder": 17,
+        "left_elbow": 18,
+        "right_elbow": 19,
+        "left_wrist": 20,
+        "right_wrist": 21,
+        "left_hip": 1,
+        "right_hip": 2,
+    },
     "kinect_v2": {
         "head": 3,
         "left_shoulder": 4,

@@ -14,7 +14,7 @@ from asdinsight.landmarks.backend import (
 )
 from asdinsight.landmarks.normalizer import (
     interpolate_missing_landmarks,
-    normalize_frame_landmarks,
+    normalize_landmark_sequence,
     smooth_landmark_sequence,
 )
 from asdinsight.landmarks.skeleton import harmonize_upper_body
@@ -163,11 +163,11 @@ def extract_landmarks_from_frames(
         max_gap_frames=lm_cfg.max_interpolation_gap_frames,
     )
 
-    # 2. Normalize each detected frame relative to torso center/length (or fallback).
-    normalized_frames = [
-        normalize_frame_landmarks(frame, eps=lm_cfg.normalization_eps)
-        for frame in interpolated_frames
-    ]
+    # 2. Normalize each detected frame relative to torso center/length (with clip-median fallback).
+    normalized_frames = normalize_landmark_sequence(
+        interpolated_frames,
+        eps=lm_cfg.normalization_eps,
+    )
 
     # 3. Apply temporal smoothing while strictly preserving frame indices & timestamps.
     processed_frames = smooth_landmark_sequence(

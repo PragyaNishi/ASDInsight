@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Literal
 
+import numpy as np
+
 from asdinsight.landmarks.skeleton import (
     UPPER_BODY_JOINT_NAMES,
     build_upper_body_skeleton,
@@ -42,14 +44,23 @@ def _shift_and_scale_list(
 def _resolve_normalization_reference(
     frame: FrameLandmarks,
     eps: float,
+    fallback_origin: LandmarkPoint | None = None,
+    fallback_scale: float | None = None,
+    min_valid_scale: float | None = None,
 ) -> tuple[LandmarkPoint | None, float]:
     """Resolve translation origin and scale factor (preferring torso geometry)."""
+    default_scale = fallback_scale if (fallback_scale is not None and fallback_scale > eps) else 1.0
+    scale_floor = max(eps, min_valid_scale) if min_valid_scale is not None else eps
+
     if frame.upper_body is not None and frame.upper_body.torso_center is not None:
         origin = frame.upper_body.torso_center
         raw_scale = frame.upper_body.torso_length
         if raw_scale is not None and raw_scale > eps:
-            return origin, raw_scale
-        return origin, 1.0
+            return origin, max(raw_scale, scale_floor)
+        return origin, default_scale
+
+    if fallback_origin is not None:
+        return fallback_origin, default_scale
 
     # Fallback for face-only frames: inter-ocular center & distance.
     if len(frame.face_landmarks) > max(_RIGHT_EYE_OUTER_IDX, _LEFT_EYE_OUTER_IDX):
@@ -61,9 +72,9 @@ def _resolve_normalization_reference(
             z=(p_r.z + p_l.z) / 2.0,
         )
         iod = euclidean_distance_2d(p_r, p_l)
-        return origin, iod if iod > eps else 1.0
+        return origin, iod if iod > eps else default_scale
 
-    # Last fallback: centroid of any detected landmarks without scaling.
+    # Last fallback: centroid of any detected landmarks using clip fallback scale if available.
     all_pts = (
         list(frame.pose_landmarks)
         + list(frame.face_landmarks)
@@ -77,20 +88,29 @@ def _resolve_normalization_reference(
             y=sum(p.y for p in all_pts) / n,
             z=sum(p.z for p in all_pts) / n,
         )
-        return origin, 1.0
+        return origin, default_scale
 
-    return None, 1.0
+    return None, default_scale
 
 
 def normalize_frame_landmarks(
     frame: FrameLandmarks,
     eps: float = 1e-4,
+    fallback_origin: LandmarkPoint | None = None,
+    fallback_scale: float | None = None,
+    min_valid_scale: float | None = None,
 ) -> FrameLandmarks:
     """Apply translation + torso-length (or fallback) normalization to a single frame."""
     if not frame.subject_detected:
         return frame
 
-    origin, scale = _resolve_normalization_reference(frame, eps=eps)
+    origin, scale = _resolve_normalization_reference(
+        frame,
+        eps=eps,
+        fallback_origin=fallback_origin,
+        fallback_scale=fallback_scale,
+        min_valid_scale=min_valid_scale,
+    )
     if origin is None:
         return frame
 
@@ -130,6 +150,47 @@ def normalize_frame_landmarks(
             "normalized": True,
         }
     )
+
+
+def normalize_landmark_sequence(
+    frames: Sequence[FrameLandmarks],
+    eps: float = 1e-4,
+) -> list[FrameLandmarks]:
+    """Normalize a frame sequence using clip-median torso scale and anchor fallbacks."""
+    valid_scales = [
+        f.upper_body.torso_length
+        for f in frames
+        if f.upper_body is not None
+        and f.upper_body.torso_length is not None
+        and f.upper_body.torso_length > eps
+    ]
+    median_scale = float(np.median(valid_scales)) if valid_scales else None
+    min_valid_scale = 0.25 * median_scale if median_scale is not None else None
+
+    # Pre-seed fallback_origin with the first valid torso_center in the clip.
+    last_origin: LandmarkPoint | None = next(
+        (
+            f.upper_body.torso_center
+            for f in frames
+            if f.upper_body is not None and f.upper_body.torso_center is not None
+        ),
+        None,
+    )
+
+    out: list[FrameLandmarks] = []
+    for frame in frames:
+        if frame.upper_body is not None and frame.upper_body.torso_center is not None:
+            last_origin = frame.upper_body.torso_center
+        out.append(
+            normalize_frame_landmarks(
+                frame,
+                eps=eps,
+                fallback_origin=last_origin,
+                fallback_scale=median_scale,
+                min_valid_scale=min_valid_scale,
+            )
+        )
+    return out
 
 
 def _lerp_point(a: LandmarkPoint, b: LandmarkPoint, t: float) -> LandmarkPoint:

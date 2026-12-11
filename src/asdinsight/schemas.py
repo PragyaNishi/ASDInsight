@@ -114,6 +114,7 @@ SkeletonSourceFormat = Literal[
     "mediapipe_pose",
     "openpose_body25",
     "openpose_coco18",
+    "romp_smpl24",
     "kinect_v2",
     "canonical",
 ]

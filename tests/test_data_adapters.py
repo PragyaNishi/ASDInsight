@@ -192,3 +192,74 @@ def test_mmdb_rtn_adapter_parses_conditional_audio_cues(tmp_path: Path) -> None:
     assert len(report.records[0].audio_cues) == 1
     assert report.records[0].audio_cues[0].source == "mmdb_rtn"
     assert report.records[0].audio_cues[0].onset_sec == pytest.approx(1.2)
+
+
+def test_mmasd_extracted_layout_tracks_multiperson_swaps_and_romp_npz(tmp_path: Path) -> None:
+    import numpy as np
+
+    mmasd_dir = tmp_path / "mmasd"
+    op_clip = mmasd_dir / "2d_openpose" / "output" / "arm_swing_as" / "as_20583_D16_000_i"
+    op_empty = mmasd_dir / "2d_openpose" / "output" / "frog_pose_fg" / "fg_41004_D1_000_y"
+    rm_clip = mmasd_dir / "romp_2d" / "arm_swing_as" / "as_20583_D16_000_i"
+    op_clip.mkdir(parents=True)
+    op_empty.mkdir(parents=True)
+    rm_clip.mkdir(parents=True)
+
+    def _shifted_body25(dx: float) -> list[float]:
+        arr = _make_openpose_body25_flat()
+        for j in range(25):
+            if arr[j * 3 + 2] > 0:
+                arr[j * 3] = arr[j * 3] * 200.0 + dx
+                arr[j * 3 + 1] = arr[j * 3 + 1] * 200.0
+        return arr
+
+    # Frame 0: primary person at dx=400 is index 0; background person at dx=100 is index 1
+    # Frame 1: indices SWAP -> background is index 0, primary is index 1
+    p_primary = _shifted_body25(400.0)
+    p_bg = _shifted_body25(100.0)
+    (op_clip / "f_000.json").write_text(
+        json.dumps({"people": [{"pose_keypoints_2d": p_primary}, {"pose_keypoints_2d": p_bg}]}),
+        encoding="utf-8",
+    )
+    (op_clip / "f_001.json").write_text(
+        json.dumps({"people": [{"pose_keypoints_2d": p_bg}, {"pose_keypoints_2d": p_primary}]}),
+        encoding="utf-8",
+    )
+
+    # ROMP SMPL-24 .npz with 2 people
+    romp_arr = np.zeros((2, 24, 2), dtype=np.float32)
+    romp_map = {
+        15: (400.0, 40.0),
+        16: (420.0, 80.0),
+        17: (380.0, 80.0),
+        18: (430.0, 110.0),
+        19: (370.0, 110.0),
+        20: (440.0, 130.0),
+        21: (360.0, 130.0),
+        1: (412.0, 160.0),
+        2: (388.0, 160.0),
+    }
+    for idx, (x, y) in romp_map.items():
+        romp_arr[0, idx] = [x, y]
+        romp_arr[1, idx] = [x - 250.0, y]
+    for f_i in range(2):
+        np.savez(rm_clip / f"{f_i:08d}.npz", coordinates=romp_arr)
+
+    rep_both = load_mmasd(mmasd_dir, skeleton_modality="both")
+    assert rep_both.available_on_disk is True
+    assert rep_both.num_records == 3  # 2 openpose (1 empty) + 1 romp_2d
+    assert rep_both.num_subjects == 2
+    assert any("0 frame files on disk" in w for w in rep_both.warnings)
+
+    op_rec = next(r for r in rep_both.records if r.sample_id == "as_20583_D16_000_i__openpose")
+    assert op_rec.subject_id == "20583"
+    assert op_rec.session_id == "D16"
+    assert op_rec.activity_label == "arm_swing_as"
+    assert op_rec.frames[0].upper_body is not None and op_rec.frames[1].upper_body is not None
+    # Tracked person remained centered at (0,0) with identical torso_scale (~120 px) despite index swap!
+    assert op_rec.frames[0].torso_scale == pytest.approx(op_rec.frames[1].torso_scale, rel=0.01)
+
+    rm_rec = next(r for r in rep_both.records if r.sample_id == "as_20583_D16_000_i__romp_2d")
+    assert rm_rec.source_format == "romp_smpl24"
+    assert rm_rec.frames[0].upper_body is not None
+    assert rm_rec.frames[0].upper_body.valid_joint_ratio == pytest.approx(1.0)

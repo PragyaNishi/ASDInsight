@@ -15,6 +15,7 @@ from asdinsight.landmarks.extractor import (
 from asdinsight.landmarks.normalizer import (
     interpolate_missing_landmarks,
     normalize_frame_landmarks,
+    normalize_landmark_sequence,
     smooth_landmark_sequence,
 )
 from asdinsight.landmarks.skeleton import (
@@ -39,6 +40,7 @@ __all__ = [
     "interpolate_missing_landmarks",
     "is_valid_bgr_frame",
     "normalize_frame_landmarks",
+    "normalize_landmark_sequence",
     "select_primary_face",
     "smooth_landmark_sequence",
     "to_landmark_coverage_stats",

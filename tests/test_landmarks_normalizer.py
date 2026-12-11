@@ -7,6 +7,7 @@ import pytest
 from asdinsight.landmarks.normalizer import (
     interpolate_missing_landmarks,
     normalize_frame_landmarks,
+    normalize_landmark_sequence,
     smooth_landmark_sequence,
 )
 from asdinsight.landmarks.skeleton import build_upper_body_skeleton
@@ -147,3 +148,36 @@ def test_temporal_smoothing_reduces_jitter_and_preserves_timestamps() -> None:
     assert [f.frame_index for f in smoothed] == [f.frame_index for f in frames]
     assert [f.timestamp_sec for f in smoothed] == [f.timestamp_sec for f in frames]
     assert all(f.is_smoothed for f in smoothed)
+
+
+def test_normalize_landmark_sequence_prevents_pixel_jump_when_torso_occluded() -> None:
+    # Pixel-scale frames (~120 px torso): frame 1 loses shoulders & hips (torso_center=None)
+    # while wrist remains at pixel x=430 -> must use clip fallback anchor & median scale!
+    f0 = _build_frame(0, offset_x=400.0, offset_y=200.0, scale=300.0, wrist_dx=0.10)
+    f1_joints = {
+        "head": None,
+        "left_shoulder": None,
+        "right_shoulder": None,
+        "left_elbow": None,
+        "right_elbow": None,
+        "left_wrist": LandmarkPoint(x=430.0, y=230.0, visibility=0.9),
+        "right_wrist": None,
+        "left_hip": None,
+        "right_hip": None,
+    }
+    f1 = FrameLandmarks(
+        frame_index=1,
+        timestamp_sec=1 / 15.0,
+        subject_detected=True,
+        pose_detected=True,
+        upper_body=build_upper_body_skeleton(f1_joints, source_format="mediapipe_pose"),
+    )
+    f2 = _build_frame(2, offset_x=400.0, offset_y=200.0, scale=300.0, wrist_dx=0.10)
+
+    norm_seq = normalize_landmark_sequence([f0, f1, f2])
+    assert all(f.normalized for f in norm_seq)
+    w0 = norm_seq[0].upper_body.joints["left_wrist"]  # type: ignore[union-attr]
+    w1 = norm_seq[1].upper_body.joints["left_wrist"]  # type: ignore[union-attr]
+    assert w0 is not None and w1 is not None
+    assert w1.x == pytest.approx(w0.x, abs=1e-6)
+    assert w1.y == pytest.approx(w0.y, abs=1e-6)
