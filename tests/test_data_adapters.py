@@ -263,3 +263,40 @@ def test_mmasd_extracted_layout_tracks_multiperson_swaps_and_romp_npz(tmp_path: 
     assert rm_rec.source_format == "romp_smpl24"
     assert rm_rec.frames[0].upper_body is not None
     assert rm_rec.frames[0].upper_body.valid_joint_ratio == pytest.approx(1.0)
+
+
+def test_ssbd_xml_mmss_hyphen_metadata_and_proxy_warnings(tmp_path: Path) -> None:
+    ssbd_dir = tmp_path / "ssbd"
+    annot_dir = ssbd_dir / "Annotations"
+    annot_dir.mkdir(parents=True)
+
+    # Mirrors real SSBD XMLs: MMSS timestamps ('0212:0220' -> 132s..140s), hyphen ('0006-0018'),
+    # multi-behaviour per video, intensity, bodypart, persons, duration, and no explicit subject_id.
+    (annot_dir / "v_ArmFlapping_04.xml").write_text(
+        '<video id="v_ArmFlapping_04"><duration>200s</duration><persons>2</persons>'
+        "<conversation>yes</conversation><behaviours>"
+        '<behaviour id="b_01"><time>0212:0220</time><bodypart>hand</bodypart>'
+        "<category>armflapping</category><intensity>high</intensity><modality>video</modality></behaviour>"
+        '<behaviour id="b_02"><time>0006-0018</time><bodypart>body</bodypart>'
+        "<category>spinning</category><intensity>low</intensity><modality>video</modality></behaviour>"
+        "</behaviours></video>",
+        encoding="utf-8",
+    )
+
+    rep = load_ssbd(ssbd_dir)
+    assert rep.available_on_disk is True
+    assert rep.num_records == 2
+    assert rep.num_subjects == 1  # Grouped by video-level proxy 'v_ArmFlapping_04'
+    assert any("subject_id proxies" in w for w in rep.warnings)
+    assert any("annotation metadata only" in w for w in rep.warnings)
+
+    r0, r1 = rep.records
+    assert r0.subject_id == "v_ArmFlapping_04"
+    assert r0.metadata["start_sec"] == pytest.approx(132.0)
+    assert r0.metadata["end_sec"] == pytest.approx(140.0)
+    assert r0.metadata["duration_sec"] == pytest.approx(200.0)
+    assert r0.metadata["intensity"] == "high"
+    assert r0.metadata["bodypart"] == "hand"
+    assert r0.metadata["persons"] == 2
+    assert r1.metadata["start_sec"] == pytest.approx(6.0)
+    assert r1.metadata["end_sec"] == pytest.approx(18.0)
