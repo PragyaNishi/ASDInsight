@@ -300,3 +300,61 @@ def test_ssbd_xml_mmss_hyphen_metadata_and_proxy_warnings(tmp_path: Path) -> Non
     assert r0.metadata["persons"] == 2
     assert r1.metadata["start_sec"] == pytest.approx(6.0)
     assert r1.metadata["end_sec"] == pytest.approx(18.0)
+
+
+def test_childplay_gaze_release_layout_parses_child_rows_and_proxies(tmp_path: Path) -> None:
+    root_dir = tmp_path / "childplay_gaze"
+    cp_base = root_dir / "ChildPlay-gaze"
+    (cp_base / "annotations" / "train" / ".ipynb_checkpoints").mkdir(parents=True)
+    (cp_base / "annotations" / "test").mkdir(parents=True)
+
+    (cp_base / "clips.csv").write_text(
+        "clip,video_id,channel_id,split,frame_count,fps,resolution\n"
+        "vidA_10-20,vidA,chan1,train,11,25,720p\n"
+        "vidB_30-40,vidB,chan2,test,11,30,1080p\n",
+        encoding="utf-8",
+    )
+    (cp_base / "splits.csv").write_text(
+        "clip,video_id,channel_id,split\n"
+        "vidA_10-20,vidA,chan1,train\n"
+        "vidB_30-40,vidB,chan2,test\n",
+        encoding="utf-8",
+    )
+    (cp_base / "videos.csv").write_text(
+        "video_id,channel_id,fps,resolution\n"
+        "vidA,chan1,25,720p\n"
+        "vidB,chan2,30,1080p\n",
+        encoding="utf-8",
+    )
+
+    (cp_base / "annotations" / "train" / "vidA_10-20.csv").write_text(
+        "clip,frame,person_id,bbox_x,bbox_y,bbox_width,bbox_height,gaze_class,gaze_x,gaze_y,is_child\n"
+        "vidA_10-20,1,1,100,120,80,90,inside_visible,450.5,220.0,1\n"
+        "vidA_10-20,1,2,300,100,90,110,outside_frame,-1,-1,0\n"
+        "vidA_10-20,2,1,102,121,80,90,gaze_shift,-1,-1,1\n",
+        encoding="utf-8",
+    )
+    (cp_base / "annotations" / "test" / "vidB_30-40.csv").write_text(
+        "clip,frame,person_id,bbox_x,bbox_y,bbox_width,bbox_height,gaze_class,gaze_x,gaze_y,is_child\n"
+        "vidB_30-40,1,1,200,150,70,80,outside_frame,-1,-1,1\n",
+        encoding="utf-8",
+    )
+
+    rep_child = load_childplay_gaze(root_dir, child_only=True)
+    assert rep_child.available_on_disk is True
+    assert rep_child.num_records == 2
+    assert rep_child.num_subjects == 2  # vidA, vidB
+    assert any("no clinical asd" in w.lower() for w in rep_child.warnings)
+    assert any("metadata only" in w.lower() for w in rep_child.warnings)
+
+    rec_a = next(r for r in rep_child.records if r.sample_id == "vidA_10-20")
+    assert rec_a.subject_id == "vidA"
+    assert rec_a.metadata["official_split"] == "train"
+    assert rec_a.metadata["annotated_rows"] == 2  # adult row filtered out
+    assert rec_a.metadata["inside_visible_ratio"] == pytest.approx(0.5)
+    assert rec_a.metadata["gaze_shift_ratio"] == pytest.approx(0.5)
+    assert rec_a.gaze_annotations[1]["timestamp_sec"] == pytest.approx(1.0 / 25.0)
+
+    rep_all = load_childplay_gaze(root_dir, child_only=False)
+    rec_a_all = next(r for r in rep_all.records if r.sample_id == "vidA_10-20")
+    assert rec_a_all.metadata["annotated_rows"] == 3
