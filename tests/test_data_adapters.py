@@ -358,3 +358,99 @@ def test_childplay_gaze_release_layout_parses_child_rows_and_proxies(tmp_path: P
     rep_all = load_childplay_gaze(root_dir, child_only=False)
     rec_a_all = next(r for r in rep_all.records if r.sample_id == "vidA_10-20")
     assert rec_a_all.metadata["annotated_rows"] == 3
+
+
+def test_dream_v12_column_major_layout_skips_schema_and_maps_ados_gaze(tmp_path: Path) -> None:
+    root_dir = tmp_path / "dream"
+    user_dir = root_dir / "dataset" / "User 7"
+    user_dir.mkdir(parents=True)
+
+    # Top-level schema/example files should be ignored when dataset/ is present.
+    (root_dir / "dream.1.2.json").write_text(
+        '{"$schema": "http://json-schema.org/draft-07/schema#", "properties": {"skeleton": {}}}',
+        encoding="utf-8",
+    )
+    (root_dir / "data_example.json").write_text('{"skeleton": {}}', encoding="utf-8")
+
+    n_frames = 30
+    zeros = [0.0] * n_frames
+    ones = [1.0] * n_frames
+    head_x = [100.0] * n_frames
+    head_x[12] = None  # dropout frame in task window
+    conf_head = list(ones)
+    conf_head[12] = 0.0
+
+    eye_rx = [0.02] * n_frames
+    eye_ry = [0.01] * n_frames
+    eye_rz = [-0.98] * n_frames
+    # Force fallback to head_gaze at index 10
+    eye_rx[10] = None
+    head_rx = [0.15] * n_frames
+    head_ry = [-0.05] * n_frames
+    head_rz = [-0.95] * n_frames
+
+    payload = {
+        "$schema": "../../dream.1.2.json",
+        "frame_rate": 25.0,
+        "condition": "RET",
+        "task": {"index": 1, "start": 5, "end": 25, "ability": "JA"},
+        "participant": {"id": 7, "ageInMonths": 48, "gender": "male"},
+        "ados": {
+            "preTest": {
+                "communication": 4,
+                "socialInteraction": 8,
+                "play": 2,
+                "stereotypedBehaviors": 1,
+                "total": 12,
+                "module": 1,
+                "severity": None,
+            }
+        },
+        "skeleton": {
+            "head": {"x": head_x, "y": [500.0] * n_frames, "z": [1500.0] * n_frames, "confidence": conf_head},
+            "sholder_left": {"x": [-150.0] * n_frames, "y": [300.0] * n_frames, "z": [1500.0] * n_frames, "confidence": ones},
+            "sholder_right": {"x": [150.0] * n_frames, "y": [300.0] * n_frames, "z": [1500.0] * n_frames, "confidence": ones},
+            "elbow_left": {"x": [-220.0] * n_frames, "y": [150.0] * n_frames, "z": [1500.0] * n_frames, "confidence": ones},
+            "elbow_right": {"x": [220.0] * n_frames, "y": [150.0] * n_frames, "z": [1500.0] * n_frames, "confidence": ones},
+            "wrist_left": {"x": [-260.0] * n_frames, "y": [50.0] * n_frames, "z": [1500.0] * n_frames, "confidence": ones},
+            "wrist_right": {"x": [260.0] * n_frames, "y": [50.0] * n_frames, "z": [1500.0] * n_frames, "confidence": ones},
+        },
+        "eye_gaze": {"rx": eye_rx, "ry": eye_ry, "rz": eye_rz},
+        "head_gaze": {"rx": head_rx, "ry": head_ry, "rz": head_rz},
+    }
+    session_file = user_dir / "User 7_0_diagnosis abilities_20170316_120000.json"
+    session_file.write_text(json.dumps(payload), encoding="utf-8")
+
+    rep = load_dream(root_dir, max_frames_per_session=10, sample_fps=25.0)
+    assert rep.available_on_disk is True
+    assert rep.num_records == 1
+    assert rep.num_subjects == 1
+    assert any("omit left_hip/right_hip" in w.lower() for w in rep.warnings)
+    assert any("cohort limit" in w.lower() for w in rep.warnings)
+
+    rec = rep.records[0]
+    assert rec.subject_id == "User_7"
+    assert rec.source_format == "kinect_v2"
+    assert rec.activity_label == "JA_RET"
+    assert rec.ados_scores["preTest_total"] == 12.0
+    assert rec.ados_scores["preTest_socialInteraction"] == 8.0
+    assert rec.metadata["task_start_frame"] == 5
+    assert rec.metadata["task_end_frame"] == 25
+    assert rec.metadata["session_stage"] == "diagnosis abilities"
+    assert rec.metadata["hips_available"] is False
+    assert len(rec.frames) == 10  # 20 frames in [5, 25) downsampled to <= 10 (stride 2)
+    assert any(g.get("gaze_source") == "eye_gaze" for g in rec.gaze_annotations)
+
+    # Frame index 10 fell on stride=2 from start=5? start=5, stride=2 -> 5,7,9,11... check directly with full resolution
+    rep_full = load_dream(root_dir, max_frames_per_session=50, sample_fps=25.0)
+    rec_full = rep_full.records[0]
+    assert len(rec_full.frames) == 20
+    assert rec_full.frames[5].timestamp_sec == pytest.approx(10.0 / 25.0)
+    assert rec_full.gaze_annotations[5]["gaze_source"] == "head_gaze"
+
+    e1 = evaluate_e1_skeleton_stability(rep_full.records, min_joint_availability=0.50)
+    metrics = e1.per_format["kinect_v2"]
+    assert metrics.per_joint_availability["left_hip"] == 0.0
+    assert metrics.per_joint_availability["right_hip"] == 0.0
+    assert metrics.per_joint_availability["left_shoulder"] == 1.0
+    assert metrics.mean_joint_availability == pytest.approx(7.0 / 9.0, abs=0.05)
