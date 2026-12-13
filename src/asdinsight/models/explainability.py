@@ -118,17 +118,33 @@ def explain_tabular_prediction(
         raw_model_prob = float(tree_clf.predict_proba(x_for_tree)[0, 1])
         additivity_delta = abs((base_value + float(np.sum(sv))) - raw_model_prob)
     else:
-        # Impute NaNs before passing to KernelExplainer so perturbation inputs remain finite.
-        col_medians = np.nanmedian(bg, axis=0)
-        col_medians = np.where(np.isfinite(col_medians), col_medians, 0.0)
-        bg_clean = np.where(np.isfinite(bg), bg, col_medians)
-        x_clean = np.where(np.isfinite(x_sample), x_sample, col_medians)
+        # Preserve estimator-native NaN handling across KernelExplainer coalitions via a collision-free sentinel.
+        finite_bg = bg[np.isfinite(bg)]
+        finite_x = x_sample[np.isfinite(x_sample)]
+        if finite_bg.size > 0 or finite_x.size > 0:
+            min_val = min(
+                float(np.min(finite_bg)) if finite_bg.size > 0 else 0.0,
+                float(np.min(finite_x)) if finite_x.size > 0 else 0.0,
+            )
+            missing_sentinel = min_val - 1e9
+        else:
+            missing_sentinel = -1e9
+
+        bg_clean = np.where(np.isfinite(bg), bg, missing_sentinel)
+        x_clean = np.where(np.isfinite(x_sample), x_sample, missing_sentinel)
 
         explainer = shap.KernelExplainer(
-            lambda arr: predict_positive_proba(estimator, arr),
+            lambda arr: predict_positive_proba(
+                estimator, np.where(arr == missing_sentinel, np.nan, arr)
+            ),
             bg_clean,
         )
-        shap_vals_raw = explainer.shap_values(x_clean, nsamples=min(100, max(32, 2 * len(feature_names))))
+        shap_vals_raw = explainer.shap_values(
+            x_clean,
+            nsamples=min(256, max(64, 4 * len(feature_names))),
+            l1_reg=False,
+            silent=True,
+        )
         sv, base_value = _extract_positive_shap(shap_vals_raw, explainer.expected_value)
         additivity_delta = abs((base_value + float(np.sum(sv))) - predicted_prob)
 

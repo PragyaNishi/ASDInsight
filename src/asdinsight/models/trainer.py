@@ -169,6 +169,7 @@ def run_participant_cv_training(
     training_config: TrainingConfig | None = None,
     app_config: AppConfig | None = None,
     model_version: str = "0.1.0-cv",
+    included_domains: Sequence[str] | None = None,
 ) -> ModelBundle:
     """Run participant-level CV training, validation threshold tuning, and 1-SE model selection."""
     t_cfg = training_config or load_training_config()
@@ -188,7 +189,23 @@ def run_participant_cv_training(
     else:
         labeled_features = _extract_features_for_records(labeled_records, a_cfg)
 
-    _, feature_names = extract_feature_matrix(labeled_features)
+    _, all_feature_names = extract_feature_matrix(labeled_features)
+    excluded_domains = ["facial_affect"]
+    if included_domains is not None:
+        allowed_domains = set(included_domains) - {"facial_affect"}
+        feature_names = [
+            name for name in all_feature_names if name.split("__", 1)[0] in allowed_domains
+        ]
+        dropped_domains = sorted(
+            {
+                name.split("__", 1)[0]
+                for name in all_feature_names
+                if name.split("__", 1)[0] not in allowed_domains
+            }
+        )
+        excluded_domains.extend(d for d in dropped_domains if d not in excluded_domains)
+    else:
+        feature_names = all_feature_names
     if not feature_names:
         raise ValueError("No usable non-exploratory behavioral features available for training.")
 
@@ -270,7 +287,10 @@ def run_participant_cv_training(
                     te_records, max_seq_len=m_cfg.max_sequence_frames
                 )
             else:
-                aug_feats = _extract_features_for_records(aug_in_tr_records, a_cfg)
+                if not m_cfg.augmentation.enabled or m_cfg.augmentation.copies_per_sample <= 0:
+                    aug_feats = [labeled_features[tr_idx[i]] for i in in_tr_local]
+                else:
+                    aug_feats = _extract_features_for_records(aug_in_tr_records, a_cfg)
                 x_in_tr, _ = extract_feature_matrix(aug_feats, feature_names=feature_names)
                 x_in_val, _ = extract_feature_matrix(
                     [labeled_features[tr_idx[i]] for i in in_val_local],
@@ -377,7 +397,10 @@ def run_participant_cv_training(
             full_aug_records, max_seq_len=m_cfg.max_sequence_frames
         )
     else:
-        full_feats = _extract_features_for_records(full_aug_records, a_cfg)
+        if not m_cfg.augmentation.enabled or m_cfg.augmentation.copies_per_sample <= 0:
+            full_feats = labeled_features
+        else:
+            full_feats = _extract_features_for_records(full_aug_records, a_cfg)
         x_full, _ = extract_feature_matrix(full_feats, feature_names=feature_names)
 
     final_est.fit(x_full, y_full)
@@ -387,7 +410,7 @@ def run_participant_cv_training(
         model_name=selected_name,
         feature_schema_version=a_cfg.features.schema_version,
         feature_names=feature_names,
-        excluded_domains=["facial_affect"],
+        excluded_domains=excluded_domains,
         decision_threshold=selected_candidate.tuned_threshold,
         is_calibrated=(m_cfg.calibrate_probabilities and cal_ok and not final_is_seq),
         selection_report=selection_report,
