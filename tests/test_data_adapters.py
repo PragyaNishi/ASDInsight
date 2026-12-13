@@ -17,6 +17,7 @@ from asdinsight.data import (
     load_mmdb_rtn,
     load_ssbd,
 )
+from asdinsight.data.validation import evaluate_e1_skeleton_stability
 
 
 def _make_openpose_body25_flat(offset_y: float = 0.0) -> list[float]:
@@ -437,7 +438,7 @@ def test_dream_v12_column_major_layout_skips_schema_and_maps_ados_gaze(tmp_path:
     assert rec.metadata["task_start_frame"] == 5
     assert rec.metadata["task_end_frame"] == 25
     assert rec.metadata["session_stage"] == "diagnosis abilities"
-    assert rec.metadata["hips_available"] is False
+    assert rec.metadata["hips_available"] == 0.0
     assert len(rec.frames) == 10  # 20 frames in [5, 25) downsampled to <= 10 (stride 2)
     assert any(g.get("gaze_source") == "eye_gaze" for g in rec.gaze_annotations)
 
@@ -449,7 +450,7 @@ def test_dream_v12_column_major_layout_skips_schema_and_maps_ados_gaze(tmp_path:
     assert rec_full.gaze_annotations[5]["gaze_source"] == "head_gaze"
 
     e1 = evaluate_e1_skeleton_stability(rep_full.records, min_joint_availability=0.50)
-    metrics = e1.per_format["kinect_v2"]
+    metrics = e1.formats["kinect_v2"]
     assert metrics.per_joint_availability["left_hip"] == 0.0
     assert metrics.per_joint_availability["right_hip"] == 0.0
     assert metrics.per_joint_availability["left_shoulder"] == 1.0
