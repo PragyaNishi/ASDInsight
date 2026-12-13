@@ -29,10 +29,10 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-    '<rect width="64" height="64" rx="14" fill="#0F766E"/>'
-    '<circle cx="32" cy="18" r="6" fill="#F8FAFC"/>'
+    '<rect width="64" height="64" rx="14" fill="#2B124C"/>'
+    '<circle cx="32" cy="18" r="6" fill="#FBE4D8"/>'
     '<path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" '
-    'stroke="#CCFBF1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    'stroke="#DFB6B2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
     "</svg>"
 )
 

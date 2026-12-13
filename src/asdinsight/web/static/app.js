@@ -405,7 +405,7 @@
     const faceAvailable = data.modality_availability && data.modality_availability.face_landmarks_available;
 
     if (salMap) {
-      caption.textContent = "Joint node size & teal intensity indicate sequence saliency weight.";
+      caption.textContent = "Joint node size & deep plum intensity indicate sequence saliency weight.";
     } else if (poseAvailable) {
       caption.textContent = `Pose landmarks active${faceAvailable ? " (with face orientation)" : " (face absent)"}. Tabular indicator mode.`;
     } else {
@@ -415,22 +415,22 @@
     const lines = edges.map(([u, v]) => {
       const [x1, y1] = coords[u];
       const [x2, y2] = coords[v];
-      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${poseAvailable ? "#94a3b8" : "#cbd5e1"}" stroke-width="3" stroke-linecap="round" />`;
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${poseAvailable ? "#854F6C" : "#DFB6B2"}" stroke-width="3" stroke-linecap="round" />`;
     }).join("");
 
     const maxSal = salMap ? Math.max(0.05, ...Object.values(salMap)) : 1.0;
     const nodes = Object.entries(coords).map(([name, [cx, cy]]) => {
       let r = 7;
-      let fill = poseAvailable ? "#0f766e" : "#cbd5e1";
+      let fill = poseAvailable ? "#522B5B" : "#DFB6B2";
       let tip = name.replaceAll("_", " ");
       if (salMap && name in salMap) {
         const weight = Number(salMap[name]);
         const norm = weight / maxSal;
         r = 6 + norm * 8;
-        fill = weight > 0 ? "#0f766e" : "#94a3b8";
+        fill = weight > 0 ? (norm > 0.5 ? "#2B124C" : "#522B5B") : "#854F6C";
         tip = `${tip}: ${weight.toFixed(3)}`;
       }
-      return `<g><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${fill}" stroke="#ffffff" stroke-width="2" /></g>`;
+      return `<g><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${fill}" stroke="#FBE4D8" stroke-width="2" /></g>`;
     }).join("");
 
     svg.innerHTML = lines + nodes;

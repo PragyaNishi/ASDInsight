@@ -222,16 +222,28 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     assert fav_resp.status_code == 200
     assert "image/svg+xml" in fav_resp.headers["content-type"]
     assert "<svg" in fav_resp.text
+    assert "#2B124C" in fav_resp.text
+    assert "#FBE4D8" in fav_resp.text
 
     css_resp = client.get("/static/styles.css")
     assert css_resp.status_code == 200
-    assert "#0f766e" in css_resp.text.lower()
+    for token in (
+        "--bg-blush: #FBE4D8",
+        "--surface-rose: #DFB6B2",
+        "--accent-mauve: #854F6C",
+        "--accent-plum: #522B5B",
+        "--accent-eggplant: #2B124C",
+        "--ink-obsidian: #190019",
+    ):
+        assert token in css_resp.text
 
     js_resp = client.get("/static/app.js")
     assert js_resp.status_code == 200
     assert "STORAGE_PROFILE_KEY" in js_resp.text
     assert "renderUpperBodySvg" in js_resp.text
     assert "renderAuditLog" in js_resp.text
+    assert "#522B5B" in js_resp.text
+    assert "#FBE4D8" in js_resp.text
 
     health = client.get("/api/v1/health").json()
     assert health["status"] == "ok"
