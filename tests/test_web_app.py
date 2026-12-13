@@ -202,8 +202,36 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     idx_resp = client.get("/")
     assert idx_resp.status_code == 200
     assert "not" in idx_resp.text.lower() and "diagnosis" in idx_resp.text.lower()
-    assert client.get("/static/styles.css").status_code == 200
-    assert client.get("/static/app.js").status_code == 200
+    # Verify multi-view structure (Entry Gate, Workbench, Visual Analytics, Profile & Privacy)
+    for marker in (
+        "entryGateView",
+        "signInForm",
+        "guestDemoBtn",
+        "workspaceShell",
+        "workbenchView",
+        "analyticsView",
+        "profileView",
+        "signOutBtn",
+        "jointDiagramSvg",
+        "sessionAuditContainer",
+        "clearLocalDataBtn",
+    ):
+        assert marker in idx_resp.text
+
+    fav_resp = client.get("/favicon.ico")
+    assert fav_resp.status_code == 200
+    assert "image/svg+xml" in fav_resp.headers["content-type"]
+    assert "<svg" in fav_resp.text
+
+    css_resp = client.get("/static/styles.css")
+    assert css_resp.status_code == 200
+    assert "#0f766e" in css_resp.text.lower()
+
+    js_resp = client.get("/static/app.js")
+    assert js_resp.status_code == 200
+    assert "STORAGE_PROFILE_KEY" in js_resp.text
+    assert "renderUpperBodySvg" in js_resp.text
+    assert "renderAuditLog" in js_resp.text
 
     health = client.get("/api/v1/health").json()
     assert health["status"] == "ok"

@@ -27,6 +27,14 @@ from asdinsight.web.service import ScreeningPipelineService, UploadValidationErr
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<rect width="64" height="64" rx="14" fill="#0F766E"/>'
+    '<circle cx="32" cy="18" r="6" fill="#F8FAFC"/>'
+    '<path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" '
+    'stroke="#CCFBF1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    "</svg>"
+)
 
 
 def _parse_audio_cues_form(raw: str | None) -> list[AudioCueEvent]:
@@ -115,6 +123,10 @@ def create_app(
         if not index_path.exists():
             raise HTTPException(status_code=404, detail="Frontend assets not found.")
         return FileResponse(index_path)
+
+    @application.get("/favicon.ico", include_in_schema=False)
+    async def serve_favicon() -> Response:
+        return Response(content=_FAVICON_SVG, media_type="image/svg+xml")
 
     @application.get("/api/v1/health", response_model=HealthResponse)
     async def health(request: Request) -> HealthResponse:
