@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ASDInsight — Early Behavioral Screening Support</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <span class="brand-badge">ASDInsight</span>
+        <h1>Video Behavioral Screening-Support Workbench</h1>
+        <p class="subtitle">Interpretable, privacy-first behavioral indicator analysis for research and early screening support</p>
+      </div>
+      <div class="status-pills" id="healthPills">
+        <span class="pill pill-privacy">Ephemeral Processing Only</span>
+        <span class="pill pill-muted" id="modelStatusPill">Checking runtime status...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="disclaimer-banner" role="alert">
+      <strong>Important Non-Diagnostic Notice:</strong>
+      ASDInsight provides quantitative behavioral indicator observations for early screening support and research only.
+      It is <strong>not</strong> a medical or clinical diagnosis. Always consult a qualified pediatric specialist or
+      developmental clinician for formal clinical evaluation.
+    </section>
+
+    <section class="privacy-strip">
+      <strong>Zero-Retention Privacy Guarantee:</strong>
+      Uploaded raw video files are decoded in isolated temporary directories and deleted immediately after behavioral
+      feature extraction. No raw video or personally identifiable recordings are stored persistently.
+    </section>
+
+    <section class="card input-card">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" type="button" data-tab="videoTab" role="tab" aria-selected="true">
+          1. Upload Short Video Clip
+        </button>
+        <button class="tab-btn" type="button" data-tab="skeletonTab" role="tab" aria-selected="false">
+          2. Submit Skeleton Sequence JSON
+        </button>
+      </div>
+
+      <form id="videoForm" class="tab-panel active" data-panel="videoTab">
+        <label class="dropzone" for="videoFileInput" id="dropzone">
+          <input id="videoFileInput" type="file" accept=".mp4,.mov,.avi,.webm" required />
+          <span class="dropzone-title" id="videoFileLabel">Select or drop a local video clip (.mp4, .mov, .avi, .webm)</span>
+          <span class="dropzone-hint">Recommended: 10–180s well-lit clip with visible upper body &amp; face (raw file wiped after extraction)</span>
+        </label>
+
+        <div class="form-row">
+          <label for="audioCuesInput">Optional Name-Call Audio Onset Timestamps (seconds, comma-separated):</label>
+          <input id="audioCuesInput" type="text" placeholder="e.g., 2.5, 8.0 (leave blank if no audio cue)" />
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn-primary" id="analyzeVideoBtn">Run Ephemeral Video Analysis</button>
+          <span class="loading-text" id="videoLoading" hidden>Extracting QA, landmarks, indicators &amp; wiping temp video...</span>
+        </div>
+      </form>
+
+      <form id="skeletonForm" class="tab-panel" data-panel="skeletonTab" hidden>
+        <div class="form-row">
+          <div class="label-row">
+            <label for="skeletonJsonInput">Pre-Extracted Skeleton Sequence Payload (JSON):</label>
+            <div class="mini-actions">
+              <button type="button" class="btn-secondary" id="loadSyntheticDemoBtn">Load Synthetic Demo Sequence</button>
+              <label class="btn-secondary file-label">
+                Load .json File
+                <input id="skeletonFileInput" type="file" accept=".json" hidden />
+              </label>
+            </div>
+          </div>
+          <textarea id="skeletonJsonInput" rows="8" placeholder='{"source_format": "canonical", "frames": [...], "audio_cues": []}' required></textarea>
+          <span class="field-hint">Synthetic Demo loads deterministic geometric test coordinates (not patient data) for verifying pipeline behavior.</span>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn-primary" id="analyzeSkeletonBtn">Analyze Skeleton JSON</button>
+          <span class="loading-text" id="skeletonLoading" hidden>Normalizing landmarks and computing behavioral indicators...</span>
+        </div>
+      </form>
+
+      <div id="errorBox" class="error-box" hidden></div>
+    </section>
+
+    <section id="resultsSection" hidden>
+      <div class="results-header">
+        <div>
+          <h2>Screening-Support Summary</h2>
+          <p class="muted" id="analysisMetaLine"></p>
+        </div>
+        <div class="download-group" id="downloadButtons">
+          <a id="downloadPdfBtn" class="btn-primary" href="#" download>Download PDF Report</a>
+          <a id="downloadHtmlBtn" class="btn-secondary" href="#" download>Download HTML</a>
+          <a id="downloadJsonBtn" class="btn-secondary" href="#" download>Download JSON</a>
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <article class="card metric-card">
+          <h3>Indicator Status</h3>
+          <div class="tier-badge" id="tierBadge">—</div>
+          <div class="stat-row"><span>Model Status:</span><strong id="resultModelStatus">—</strong></div>
+          <div class="stat-row"><span>Screening Score:</span><strong id="resultScore">—</strong></div>
+          <div class="stat-row"><span>Confidence:</span><strong id="resultConfidence">—</strong></div>
+          <p class="muted small" id="modelStatusMsg"></p>
+        </article>
+
+        <article class="card metric-card">
+          <h3>Signal Quality &amp; Privacy</h3>
+          <div class="stat-row"><span>QA Status:</span><strong id="qaStatusText">—</strong></div>
+          <div class="stat-row"><span>Subject Coverage:</span><strong id="covSubject">—</strong></div>
+          <div class="stat-row"><span>Face / Pose Coverage:</span><strong id="covFacePose">—</strong></div>
+          <div class="stat-row"><span>Missing Modalities:</span><strong id="missingModsText">—</strong></div>
+          <div class="stat-row"><span>Raw Media Wiped:</span><strong id="privacyText">—</strong></div>
+        </article>
+      </div>
+
+      <article class="card">
+        <h3>Model Explanations (SHAP / Joint Saliency)</h3>
+        <div id="explanationContent" class="explanation-content"></div>
+      </article>
+
+      <article class="card">
+        <h3>Behavioral Indicator Breakdown</h3>
+        <p class="muted small" id="featureSummaryLine"></p>
+        <div id="domainsGrid" class="domains-grid"></div>
+      </article>
+
+      <article class="card">
+        <h3>Warnings, Limitations &amp; Next Steps</h3>
+        <ul id="warningsList" class="warnings-list"></ul>
+        <p class="clinical-note">
+          <strong>Clinical Guidance:</strong> Quantitative indicators may be influenced by camera angle, lighting,
+          partial occlusions, missing face/audio modalities, and age context. Discuss observations with a licensed
+          pediatrician or autism evaluation specialist.
+        </p>
+      </article>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -525,3 +525,73 @@ class TrainedModelMetadata(_StrictSchema):
     is_calibrated: bool = False
     selection_report: ModelSelectionReport
     disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
+
+
+class ModalityAvailability(_StrictSchema):
+    """Explicit reporting of observed vs missing input modalities for screening transparency."""
+
+    video_metadata_available: bool = False
+    face_landmarks_available: bool = False
+    iris_landmarks_available: bool = False
+    pose_landmarks_available: bool = False
+    hand_landmarks_available: bool = False
+    audio_cues_available: bool = False
+    missing_modalities: list[str] = Field(default_factory=list)
+
+
+class PrivacyAudit(_StrictSchema):
+    """Verification metadata confirming ephemeral, zero-retention media processing."""
+
+    ephemeral_processing_only: bool = True
+    raw_media_deleted: bool = True
+    persistent_media_stored: bool = False
+    note: str = Field(
+        default=(
+            "Uploaded video bytes and temporary decoding directories are deleted "
+            "immediately after behavioral feature extraction."
+        ),
+        min_length=10,
+    )
+
+
+class SkeletonAnalysisRequest(_StrictSchema):
+    """JSON request payload for analyzing a pre-extracted landmark/skeleton sequence."""
+
+    sample_id: str | None = None
+    source_format: SkeletonSourceFormat = "canonical"
+    frames: list[FrameLandmarks] = Field(min_length=1)
+    audio_cues: list[AudioCueEvent] = Field(default_factory=list)
+    normalize_input: bool = True
+
+
+class ScreeningAnalysisResult(_StrictSchema):
+    """Unified Phase 5 screening-support response and report payload (non-diagnostic)."""
+
+    analysis_id: str = Field(min_length=1)
+    created_at_utc: str = Field(min_length=1)
+    input_type: Literal["video_upload", "skeleton_json"]
+    model_loaded: bool
+    model_version: str | None = None
+    model_status_message: str = Field(min_length=1)
+    video_metadata: VideoMetadata | None = None
+    qa_report: QAReport | None = None
+    modality_availability: ModalityAvailability
+    behavioral_features: BehavioralFeatures | None = None
+    prediction: Prediction | None = None
+    explanation: ExplanationReport | None = None
+    sequence_attribution: SequenceAttributionSummary | None = None
+    warnings: list[str] = Field(default_factory=list)
+    privacy: PrivacyAudit = Field(default_factory=PrivacyAudit)
+    disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
+
+
+class HealthResponse(_StrictSchema):
+    """API health and capability metadata."""
+
+    status: Literal["ok"] = "ok"
+    app_name: str = Field(min_length=1)
+    environment: str = Field(min_length=1)
+    model_loaded: bool
+    model_version: str | None = None
+    ephemeral_only: bool = True
+    disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
