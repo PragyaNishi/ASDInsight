@@ -564,12 +564,23 @@ class SkeletonAnalysisRequest(_StrictSchema):
     normalize_input: bool = True
 
 
+class ProcessingStageStatus(_StrictSchema):
+    """Observed timing and outcome of one backend processing pipeline stage."""
+
+    stage: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    status: Literal["completed", "skipped", "failed"]
+    duration_ms: float = Field(ge=0.0)
+    detail: str | None = None
+
+
 class ScreeningAnalysisResult(_StrictSchema):
     """Unified Phase 5 screening-support response and report payload (non-diagnostic)."""
 
     analysis_id: str = Field(min_length=1)
     created_at_utc: str = Field(min_length=1)
     input_type: Literal["video_upload", "skeleton_json"]
+    source_filename: str | None = None
     model_loaded: bool
     model_version: str | None = None
     model_status_message: str = Field(min_length=1)
@@ -580,6 +591,7 @@ class ScreeningAnalysisResult(_StrictSchema):
     prediction: Prediction | None = None
     explanation: ExplanationReport | None = None
     sequence_attribution: SequenceAttributionSummary | None = None
+    processing_stages: list[ProcessingStageStatus] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     privacy: PrivacyAudit = Field(default_factory=PrivacyAudit)
     disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
@@ -594,4 +606,95 @@ class HealthResponse(_StrictSchema):
     model_loaded: bool
     model_version: str | None = None
     ephemeral_only: bool = True
+    disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
+
+
+class AuthRegisterRequest(_StrictSchema):
+    """Account registration payload (passwords hashed with scrypt server-side)."""
+
+    full_name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class AuthLoginRequest(_StrictSchema):
+    """Sign-in credentials payload."""
+
+    email: str = Field(min_length=5, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ProfileUpdateRequest(_StrictSchema):
+    """Authenticated user preference update payload."""
+
+    full_name: str = Field(min_length=2, max_length=80)
+    preferred_export: Literal["pdf", "html", "json"] = "pdf"
+
+
+class UserSessionResponse(_StrictSchema):
+    """Authenticated user identity and local session provenance (never exposes hashes)."""
+
+    user_id: str = Field(min_length=1)
+    full_name: str = Field(min_length=1)
+    email: str = Field(min_length=1)
+    is_demo: bool = False
+    auth_mode: Literal["local_scrypt_session", "demo_session"] = "local_scrypt_session"
+    preferred_export: Literal["pdf", "html", "json"] = "pdf"
+    created_at_utc: str = Field(min_length=1)
+
+
+class VideoQualityCheckResponse(_StrictSchema):
+    """Pre-analysis video QA report generated before full feature/ML processing."""
+
+    video_id: str = Field(min_length=1)
+    source_filename: str | None = None
+    passed: bool
+    video_metadata: VideoMetadata | None = None
+    qa_report: QAReport
+    warnings: list[str] = Field(default_factory=list)
+    privacy: PrivacyAudit = Field(default_factory=PrivacyAudit)
+
+
+class ReportHistoryItem(_StrictSchema):
+    """Metadata row for a user-scoped derived analysis stored in local SQLite."""
+
+    analysis_id: str = Field(min_length=1)
+    created_at_utc: str = Field(min_length=1)
+    input_type: Literal["video_upload", "skeleton_json"]
+    source_filename: str | None = None
+    qa_status: str = Field(min_length=1)
+    indicator_tier: str = Field(min_length=1)
+    model_loaded: bool
+    raw_media_deleted: bool = True
+
+
+class DatasetInfoSummary(_StrictSchema):
+    """Live local availability and research metadata for an ASDInsight dataset source."""
+
+    source: DatasetSourceName
+    display_name: str = Field(min_length=1)
+    available_on_disk: bool
+    local_item_count: int = Field(ge=0)
+    integration_status: Literal["integrated", "partial_metadata_only", "not_present_locally"]
+    purpose: str = Field(min_length=1)
+    modalities: str = Field(min_length=1)
+    annotations_scope: str = Field(min_length=1)
+    cohort_scope: str = Field(min_length=1)
+    diagnosis_label_scope: str = Field(min_length=1)
+    known_limitations: list[str] = Field(default_factory=list)
+
+
+class DashboardSummaryResponse(_StrictSchema):
+    """Real application statistics and environment capabilities for the authenticated dashboard."""
+
+    user: UserSessionResponse
+    total_analyses: int = Field(ge=0)
+    recent_reports: list[ReportHistoryItem] = Field(default_factory=list)
+    behavioral_domains_core: int = 4
+    behavioral_domains_exploratory: int = 1
+    model_loaded: bool
+    model_version: str | None = None
+    model_status_detail: str = Field(min_length=1)
+    available_local_datasets: int = Field(ge=0)
+    total_registered_datasets: int = Field(ge=0)
     disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)

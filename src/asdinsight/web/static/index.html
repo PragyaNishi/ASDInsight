@@ -3,453 +3,630 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ASDInsight — Early Behavioral Screening-Support Workbench</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232B124C'/%3E%3Ccircle cx='32' cy='18' r='6' fill='%23FBE4D8'/%3E%3Cpath d='M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8' stroke='%23DFB6B2' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <title>ASDInsight — Video Behavioral Screening-Support Platform</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23164E56'/%3E%3Ccircle cx='32' cy='18' r='6' fill='%23F7F7F0'/%3E%3Cpath d='M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8' stroke='%23DCEBE4' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css?v=0.6.0" />
 </head>
 <body>
-  <!-- VIEW 1: ENTRY / SIGN-IN & OVERVIEW GATE -->
-  <section id="entryGateView" class="entry-gate">
-    <div class="entry-shell">
-      <div class="entry-overview">
-        <div class="brand-lockup">
-          <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="14" fill="#2B124C"/>
-            <circle cx="32" cy="18" r="6" fill="#FBE4D8"/>
-            <path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" stroke="#DFB6B2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- ======================================================================= -->
+  <!-- PAGE 1: AUTHENTICATION LANDING GATE (Sign In / Create Account / Demo)   -->
+  <!-- ======================================================================= -->
+  <section id="authPage" class="auth-page" hidden>
+    <div class="auth-layout">
+      <aside class="auth-showcase">
+        <div class="brand-header">
+          <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="#164E56"/>
+            <circle cx="32" cy="18" r="6" fill="#F7F7F0"/>
+            <path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" stroke="#DCEBE4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
           </svg>
           <div>
-            <span class="eyebrow">AI-Assisted Behavioral Research Prototype</span>
+            <span class="badge-teal">Healthcare AI Research Platform</span>
             <h1>ASDInsight</h1>
+            <p class="subtitle">AI-Based Early Screening of Autism Spectrum Indicators Using Video Behavioral Analysis</p>
           </div>
         </div>
 
-        <p class="hero-lead">
-          Privacy-first, explainable video &amp; skeleton behavioral indicator analysis designed to support early
-          developmental screening workflows — never as a standalone clinical diagnosis.
+        <p class="lead-copy">
+          A privacy-first computational platform extracting interpretable gaze, head orientation, gesture,
+          and repetitive movement indicators from short video recordings — built strictly for research and
+          screening support.
         </p>
 
-        <div class="disclaimer-card" role="alert">
-          <svg class="icon-inline" viewBox="0 0 24 24" aria-hidden="true">
+        <div class="abstract-visual-card" aria-hidden="true">
+          <div class="visual-caption">Abstract Behavioral Landmark Representation</div>
+          <svg class="abstract-skeleton-svg" viewBox="0 0 420 150">
+            <rect x="0" y="0" width="420" height="150" rx="12" fill="#DCEBE4" fill-opacity="0.45"/>
+            <g stroke="#8FAF9D" stroke-width="1.5" stroke-dasharray="4 4" fill="none">
+              <path d="M40 120 Q 115 35, 195 78 T 360 46"/>
+              <path d="M40 95 Q 130 130, 220 82 T 375 95"/>
+            </g>
+            <g stroke="#164E56" stroke-width="3" stroke-linecap="round" fill="none">
+              <line x1="210" y1="36" x2="180" y2="62"/>
+              <line x1="210" y1="36" x2="240" y2="62"/>
+              <line x1="180" y1="62" x2="240" y2="62"/>
+              <line x1="180" y1="62" x2="160" y2="96"/>
+              <line x1="160" y1="96" x2="148" y2="124"/>
+              <line x1="240" y1="62" x2="262" y2="92"/>
+              <line x1="262" y1="92" x2="286" y2="68"/>
+              <line x1="180" y1="62" x2="192" y2="112"/>
+              <line x1="240" y1="62" x2="228" y2="112"/>
+              <line x1="192" y1="112" x2="228" y2="112"/>
+            </g>
+            <g fill="#164E56" stroke="#FFFFFF" stroke-width="2">
+              <circle cx="210" cy="28" r="7"/>
+              <circle cx="180" cy="62" r="5.5"/>
+              <circle cx="240" cy="62" r="5.5"/>
+              <circle cx="160" cy="96" r="5"/>
+              <circle cx="148" cy="124" r="5"/>
+              <circle cx="262" cy="92" r="5"/>
+              <circle cx="286" cy="68" r="6"/>
+              <circle cx="192" cy="112" r="5"/>
+              <circle cx="228" cy="112" r="5"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="disclaimer-box" role="alert">
+          <svg class="icon-warn" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z" fill="currentColor"/>
           </svg>
           <div>
-            <strong>Non-Diagnostic Screening Support Only:</strong> Outputs quantify kinematic &amp; gaze patterns
-            for research and screening aid. Always consult a qualified pediatric specialist or developmental clinician
-            for formal medical evaluation.
+            <strong>Important Non-Diagnostic Notice:</strong> ASDInsight is a research and early screening-support
+            prototype. It is <strong>not a medical or clinical diagnostic tool</strong>. Always consult a qualified
+            pediatric specialist or developmental clinician for formal evaluation.
           </div>
         </div>
+      </aside>
 
-        <h2 class="section-mini-title">End-to-End Ephemeral Pipeline</h2>
-        <div class="pipeline-steps">
-          <article class="glass-tile">
-            <span class="step-num">01</span>
-            <h3>Ephemeral Ingestion &amp; QA</h3>
-            <p>Ingests short video clips or skeleton JSONs with brightness, blur &amp; coverage checks; wipes raw video immediately after extraction.</p>
-          </article>
-          <article class="glass-tile">
-            <span class="step-num">02</span>
-            <h3>4 Behavioral Indicator Domains</h3>
-            <p>Measures Gaze &amp; Head, Repetitive Movement, Posture &amp; Gestures, and conditional Response to Name (facial affect kept exploratory).</p>
-          </article>
-          <article class="glass-tile">
-            <span class="step-num">03</span>
-            <h3>SHAP &amp; Joint Saliency</h3>
-            <p>Audits local SHAP additivity or skeleton joint attribution alongside missing-modality and OOD quality gating.</p>
-          </article>
-          <article class="glass-tile">
-            <span class="step-num">04</span>
-            <h3>Structured Screening Report</h3>
-            <p>Exports printable HTML, JSON, and ReportLab PDF summaries tailored for specialist review.</p>
-          </article>
-        </div>
-
-        <div class="cohort-strip">
-          <strong>Validated Open-Source Research Foundations:</strong>
-          <span>MMASD (32 subj.)</span>
-          <span>DREAM (61 subj.)</span>
-          <span>ChildPlay Gaze</span>
-          <span>SSBD</span>
-          <span>Conditional MMDB/RTN</span>
-        </div>
-      </div>
-
-      <div class="entry-signin">
-        <div class="signin-card">
-          <div class="signin-header">
-            <span class="privacy-chip">Zero Backend PII Storage</span>
-            <h2>Workspace Sign-In</h2>
-            <p class="muted">Enter local workspace details for report attribution and session preferences. Preferences stay strictly in your browser <code>localStorage</code>.</p>
+      <div class="auth-card-wrap">
+        <div class="card auth-card">
+          <div class="auth-card-head">
+            <span class="privacy-tag">Ephemeral Video · Hashed Local Auth</span>
+            <h2 id="authTitle">Sign In to ASDInsight</h2>
+            <p class="muted small" id="authSubtitle">Access the screening dashboard, video quality pipeline, and your saved reports.</p>
           </div>
 
-          <form id="signInForm" class="stack-form">
-            <div class="field-group">
-              <label for="loginNameInput">Full Name</label>
-              <input id="loginNameInput" type="text" placeholder="e.g., Dr. A. Sharma" required maxlength="80" />
+          <div class="segmented-tabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" id="tabSignIn" class="seg-btn active" role="tab" aria-selected="true">Sign In</button>
+            <button type="button" id="tabCreateAccount" class="seg-btn" role="tab" aria-selected="false">Create Account</button>
+          </div>
+
+          <form id="authForm" class="stack-form" novalidate>
+            <div class="field-group" id="fullNameGroup" hidden>
+              <label for="authFullName">Full Name</label>
+              <input id="authFullName" type="text" placeholder="e.g., Dr. Ananya Verma" autocomplete="name" maxlength="80" />
             </div>
+
             <div class="field-group">
-              <label for="loginRoleInput">Role / Title</label>
-              <select id="loginRoleInput">
-                <option value="Pediatric Researcher">Pediatric Researcher</option>
-                <option value="Developmental Specialist">Developmental Specialist</option>
-                <option value="Clinical Screening Coordinator">Clinical Screening Coordinator</option>
-                <option value="ML Systems Reviewer">ML Systems Reviewer</option>
-              </select>
+              <label for="authEmail">Email Address</label>
+              <input id="authEmail" type="email" placeholder="researcher@institution.org" autocomplete="email" required maxlength="120" />
             </div>
+
             <div class="field-group">
-              <label for="loginOrgInput">Organization / Lab</label>
-              <input id="loginOrgInput" type="text" placeholder="e.g., Child Development Lab" maxlength="100" />
+              <label for="authPassword">Password</label>
+              <div class="password-wrap">
+                <input id="authPassword" type="password" placeholder="Enter your password (min. 8 chars to register)" autocomplete="current-password" required minlength="1" maxlength="128" />
+                <button type="button" id="togglePasswordBtn" class="eye-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show or hide password">
+                  <svg id="eyeIconOpen" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5C7 5 2.73 8.11 1 12.5 2.73 16.89 7 20 12 20s9.27-3.11 11-7.5C21.27 8.11 17 5 12 5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill="currentColor"/>
+                  </svg>
+                  <svg id="eyeIconClosed" viewBox="0 0 24 24" aria-hidden="true" hidden>
+                    <path d="M2 5.27 3.28 4 20 20.72 18.73 22l-3.08-3.08A11.73 11.73 0 0 1 12 20C7 20 2.73 16.89 1 12.5a11.77 11.77 0 0 1 4.11-5.12L2 5.27zM12 7a5 5 0 0 1 5 5c0 .65-.13 1.26-.35 1.83l-6.48-6.48c.57-.22 1.18-.35 1.83-.35zm9.94 5.5c-.97 2.28-2.55 4.22-4.53 5.5l-1.48-1.48A9.85 9.85 0 0 0 19.8 12.5C18.23 9.07 15.27 7 12 7c-.81 0-1.6.11-2.35.31L8.03 5.69C9.3 5.24 10.63 5 12 5c5 0 9.27 3.11 11 7.5h-.06z" fill="currentColor"/>
+                  </svg>
+                </button>
+              </div>
             </div>
-            <button type="submit" class="btn-primary btn-block">Enter Screening Workbench</button>
+
+            <div id="authFeedback" class="feedback-banner" hidden></div>
+
+            <button type="submit" id="authSubmitBtn" class="btn-primary btn-block">Sign In</button>
           </form>
 
-          <div class="divider-or"><span>or</span></div>
+          <div class="divider-or"><span>or local demonstration</span></div>
 
-          <button type="button" id="guestDemoBtn" class="btn-secondary btn-block">
-            Continue in Guest Demo Mode
+          <button type="button" id="demoAuthBtn" class="btn-secondary btn-block">
+            Continue in Local Demo Mode
           </button>
 
-          <p class="signin-footnote muted">
-            No passwords or external accounts required. Child videos are never stored on disk beyond millisecond-scale decoding in an isolated temp folder.
+          <p class="auth-footnote muted">
+            Local accounts use salted <code>scrypt</code> password hashes &amp; HTTP-only session cookies in local SQLite.
+            Demo sessions provide non-production quick exploration; production clinical deployment requires HTTPS, MFA, and institutional governance.
           </p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- AUTHENTICATED WORKSPACE SHELL -->
-  <div id="workspaceShell" class="workspace-shell" hidden>
-    <header class="navbar">
-      <div class="container nav-inner">
-        <div class="nav-left">
-          <div class="nav-brand">
-            <svg class="brand-icon-sm" viewBox="0 0 64 64" aria-hidden="true">
-              <rect width="64" height="64" rx="14" fill="#522B5B"/>
-              <circle cx="32" cy="18" r="6" fill="#FBE4D8"/>
-              <path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" stroke="#DFB6B2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-            </svg>
-            <div>
-              <strong>ASDInsight</strong>
-              <span class="nav-sub">Screening-Support Workbench</span>
-            </div>
-          </div>
-
-          <nav class="main-nav" aria-label="Primary views">
-            <button type="button" class="nav-tab active" data-view="workbenchView">Workbench</button>
-            <button type="button" class="nav-tab" data-view="analyticsView">Visual Analytics</button>
-            <button type="button" class="nav-tab" data-view="profileView">Profile &amp; Privacy</button>
-          </nav>
-        </div>
-
-        <div class="nav-right">
-          <span class="pill pill-privacy" title="Uploaded media is deleted immediately after feature extraction">
-            Zero-Retention Ephemeral Mode
-          </span>
-          <span class="pill pill-muted" id="modelStatusPill">Checking API...</span>
-          <div class="user-badge" id="userBadge">
-            <span class="avatar-circle" id="userInitials">GD</span>
-            <div class="user-meta">
-              <strong id="userDisplayName">Guest Demo</strong>
-              <span id="userDisplayRole">Pediatric Researcher</span>
-            </div>
-          </div>
-          <button type="button" class="btn-ghost" id="signOutBtn">Sign Out</button>
+  <!-- ======================================================================= -->
+  <!-- AUTHENTICATED APPLICATION SHELL (Sidebar + Main Workspace)              -->
+  <!-- ======================================================================= -->
+  <div id="appShell" class="app-shell" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <svg class="brand-logo-sm" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#DCEBE4"/>
+          <circle cx="32" cy="18" r="6" fill="#164E56"/>
+          <path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" stroke="#164E56" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <div>
+          <strong>ASDInsight</strong>
+          <span>Screening Support</span>
         </div>
       </div>
-    </header>
 
-    <div class="container">
-      <section class="disclaimer-banner" role="alert">
-        <strong>Non-Diagnostic Screening Notice:</strong>
-        ASDInsight provides quantitative behavioral indicator observations for research and early screening support only.
-        It does <strong>not</strong> constitute a medical diagnosis. Consult a qualified pediatric specialist for clinical evaluation.
-      </section>
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item active" data-page="dashboardView">Dashboard</button>
+        <button type="button" class="nav-item" data-page="videoAnalysisView">Video Analysis</button>
+        <button type="button" class="nav-item" data-page="howItWorksView">How It Works</button>
+        <button type="button" class="nav-item" data-page="researchView">Research &amp; Datasets</button>
+        <button type="button" class="nav-item" data-page="reportsView">Previous Reports</button>
+        <button type="button" class="nav-item" data-page="aboutView">About ASDInsight</button>
+        <button type="button" class="nav-item" data-page="settingsView">Settings</button>
+      </nav>
 
-      <!-- VIEW 2: SCREENING WORKBENCH & VISUAL RESULTS DASHBOARD -->
-      <main id="workbenchView" class="view-section active">
-        <section class="card studio-card">
-          <div class="studio-head">
+      <div class="sidebar-footer">
+        <div class="privacy-mini">
+          <strong>Zero-Retention Media</strong>
+          <span>Raw uploaded videos deleted immediately after processing.</span>
+        </div>
+        <button type="button" id="logoutBtn" class="nav-item nav-logout">Logout</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="top-header">
+        <div class="header-left">
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle navigation">&#9776;</button>
+          <div>
+            <div class="page-kicker" id="headerKicker">Overview</div>
+            <h2 id="headerTitle">Dashboard</h2>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="status-pill pill-seafoam" id="headerPrivacyPill">Ephemeral Storage Active</span>
+          <span class="status-pill pill-outline" id="headerModelPill">Checking ML Status...</span>
+          <div class="user-pill">
+            <span class="avatar-badge" id="userInitialsBadge">--</span>
+            <div class="user-pill-text">
+              <strong id="userNameText">User</strong>
+              <span id="userAuthModeText">Local Session</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-container">
+        <div class="global-disclaimer" role="alert">
+          <strong>Non-Diagnostic Research &amp; Screening Support Notice:</strong>
+          ASDInsight quantifies behavioral indicators from movement and gaze cues only. Behavioral indicators are
+          <strong>not</strong> equivalent to an autism diagnosis; always consult a qualified pediatric specialist or
+          developmental clinician for formal clinical evaluation.
+        </div>
+
+        <!-- PAGE 1: MAIN DASHBOARD -->
+        <section id="dashboardView" class="page-view active">
+          <div class="card hero-welcome-card">
             <div>
-              <h2>Behavioral Input Studio</h2>
-              <p class="muted">Upload a short local video or submit a skeleton landmark sequence to inspect indicators and explanations.</p>
+              <span class="eyebrow">Welcome Back</span>
+              <h3 id="welcomeUserHeading">Welcome to ASDInsight</h3>
+              <p class="muted">
+                ASDInsight assists researchers and developmental specialists in analyzing structured and naturalistic
+                child interaction videos using OpenCV QA, MediaPipe landmark extraction, and interpretable behavioral
+                indicator engineering — strictly for non-diagnostic screening support.
+              </p>
             </div>
+            <button type="button" id="dashStartBtn" class="btn-primary">Start New Analysis</button>
           </div>
 
-          <div class="tabs" role="tablist">
-            <button class="tab-btn active" type="button" data-tab="videoTab" role="tab" aria-selected="true">
-              Upload Video Clip (.mp4 / .mov / .avi / .webm)
-            </button>
-            <button class="tab-btn" type="button" data-tab="skeletonTab" role="tab" aria-selected="false">
-              Submit Skeleton Sequence JSON
-            </button>
-          </div>
-
-          <form id="videoForm" class="tab-panel active" data-panel="videoTab">
-            <label class="dropzone" for="videoFileInput" id="dropzone">
-              <input id="videoFileInput" type="file" accept=".mp4,.mov,.avi,.webm" required />
-              <svg class="upload-svg" viewBox="0 0 48 48" aria-hidden="true">
-                <rect x="6" y="10" width="36" height="28" rx="6" fill="#FBE4D8" stroke="#522B5B" stroke-width="2.5"/>
-                <path d="M24 30V18m0 0l-5 5m5-5l5 5" stroke="#522B5B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-              </svg>
-              <span class="dropzone-title" id="videoFileLabel">Select or drop a local video clip (.mp4, .mov, .avi, .webm)</span>
-              <span class="dropzone-hint">Recommended: 10–180s well-lit upper-body &amp; face clip · Raw file immediately deleted post-extraction</span>
-            </label>
-
-            <div id="videoPreviewMeta" class="file-preview-pill" hidden></div>
-
-            <div class="form-row">
-              <label for="audioCuesInput">Optional Name-Call Audio Onset Timestamps (seconds, comma-separated)</label>
-              <input id="audioCuesInput" type="text" placeholder="e.g., 2.5, 8.0 (leave blank when no audio cue occurred)" />
-            </div>
-
-            <div class="actions">
-              <button type="submit" class="btn-primary" id="analyzeVideoBtn">Run Ephemeral Video Analysis</button>
-              <span class="loading-text" id="videoLoading" hidden>Running QA, landmark normalization, indicators &amp; wiping temp file...</span>
-            </div>
-          </form>
-
-          <form id="skeletonForm" class="tab-panel" data-panel="skeletonTab" hidden>
-            <div class="form-row">
-              <div class="label-row">
-                <label for="skeletonJsonInput">Skeleton Sequence Payload (JSON):</label>
-                <div class="mini-actions">
-                  <button type="button" class="btn-secondary" id="loadSyntheticDemoBtn">Load Sample Skeleton Sequence</button>
-                  <label class="btn-secondary file-label">
-                    Import .json File
-                    <input id="skeletonFileInput" type="file" accept=".json" hidden />
-                  </label>
-                </div>
-              </div>
-              <textarea id="skeletonJsonInput" rows="8" placeholder='{"source_format": "canonical", "frames": [...], "audio_cues": []}' required></textarea>
-              <span class="field-hint">Sample Sequence loads deterministic synthetic geometric keypoints (not patient data) so you can preview the full visual dashboard immediately.</span>
-            </div>
-
-            <div class="actions">
-              <button type="submit" class="btn-primary" id="analyzeSkeletonBtn">Analyze Skeleton Sequence</button>
-              <span class="loading-text" id="skeletonLoading" hidden>Normalizing coordinates and computing domain indicators...</span>
-            </div>
-          </form>
-
-          <div id="errorBox" class="error-box" hidden></div>
-        </section>
-
-        <!-- VISUAL RESULTS DASHBOARD -->
-        <section id="resultsSection" hidden>
-          <div class="results-header card">
-            <div>
-              <span class="eyebrow">Analysis Complete</span>
-              <h2>Screening-Support Visual Dashboard</h2>
-              <p class="muted small" id="analysisMetaLine"></p>
-            </div>
-            <div class="download-group" id="downloadButtons">
-              <a id="downloadPdfBtn" class="btn-primary" href="#" download>Download PDF Report</a>
-              <a id="downloadHtmlBtn" class="btn-secondary" href="#" download>HTML Report</a>
-              <a id="downloadJsonBtn" class="btn-secondary" href="#" download>JSON Data</a>
-            </div>
-          </div>
-
-          <div class="visual-kpi-grid">
-            <article class="card gauge-card">
-              <h3>Indicator Tier &amp; Confidence</h3>
-              <div class="gauge-row">
-                <svg class="radial-gauge" viewBox="0 0 120 120" aria-label="Confidence gauge">
-                  <circle class="gauge-track" cx="60" cy="60" r="48" />
-                  <circle class="gauge-fill" id="confGaugeCircle" cx="60" cy="60" r="48" />
-                  <text x="60" y="56" text-anchor="middle" class="gauge-val" id="confGaugeValue">—</text>
-                  <text x="60" y="73" text-anchor="middle" class="gauge-sub">Confidence</text>
-                </svg>
-                <div class="kpi-details">
-                  <div class="tier-badge" id="tierBadge">—</div>
-                  <div class="stat-row"><span>Model Status:</span><strong id="resultModelStatus">—</strong></div>
-                  <div class="stat-row"><span>Screening Score:</span><strong id="resultScore">—</strong></div>
-                  <p class="muted small" id="modelStatusMsg"></p>
-                </div>
-              </div>
+          <div class="kpi-grid">
+            <article class="card kpi-card kpi-cta" id="cardStartAnalysis">
+              <span class="kpi-label">Action</span>
+              <strong class="kpi-value">Start New Analysis</strong>
+              <p class="muted small">Upload an MP4, MOV, AVI, or WEBM clip with automatic QA checks.</p>
+              <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Go to Video Analysis &rarr;</button>
             </article>
 
-            <article class="card gauge-card">
-              <h3>Signal Quality &amp; Zero-Retention Audit</h3>
-              <div class="gauge-row">
-                <svg class="radial-gauge" viewBox="0 0 120 120" aria-label="Signal coverage gauge">
-                  <circle class="gauge-track" cx="60" cy="60" r="48" />
-                  <circle class="gauge-fill gauge-teal" id="qaGaugeCircle" cx="60" cy="60" r="48" />
-                  <text x="60" y="56" text-anchor="middle" class="gauge-val" id="qaGaugeValue">—</text>
-                  <text x="60" y="73" text-anchor="middle" class="gauge-sub">Coverage</text>
-                </svg>
-                <div class="kpi-details">
-                  <div class="stat-row"><span>QA Gate:</span><strong id="qaStatusText">—</strong></div>
-                  <div class="stat-row"><span>Face / Pose:</span><strong id="covFacePose">—</strong></div>
-                  <div class="stat-row"><span>Missing Modalities:</span><strong id="missingModsText">—</strong></div>
-                  <div class="stat-row"><span>Raw Media Deleted:</span><strong id="privacyText" class="verified-text">—</strong></div>
-                </div>
-              </div>
+            <article class="card kpi-card">
+              <span class="kpi-label">Total Analyses Performed</span>
+              <strong class="kpi-value" id="dashTotalAnalyses">0</strong>
+              <p class="muted small">Derived analyses saved under your account (raw video never stored).</p>
+            </article>
+
+            <article class="card kpi-card">
+              <span class="kpi-label">Recent Reports</span>
+              <strong class="kpi-value" id="dashRecentCount">0</strong>
+              <p class="muted small">Exportable to PDF, standalone HTML, and JSON anytime.</p>
+              <button type="button" class="btn-link" data-goto="reportsView">View Previous Reports &rarr;</button>
+            </article>
+
+            <article class="card kpi-card">
+              <span class="kpi-label">Behavioral Indicators Analyzed</span>
+              <strong class="kpi-value" id="dashIndicatorsSummary">4 Core + 1 Exploratory</strong>
+              <p class="muted small">Gaze/Head, Repetitive Motion, Gestures, Conditional RTN, Exploratory Affect.</p>
             </article>
           </div>
 
-          <div class="explain-grid">
+          <div class="two-col-grid">
             <article class="card">
-              <h3>Local Model Attribution (SHAP / Saliency)</h3>
-              <div id="explanationContent" class="explanation-content"></div>
+              <h3>ML Pipeline &amp; Model Status</h3>
+              <p id="dashModelDetail" class="muted">Inspecting local model artifacts...</p>
+              <div class="mini-stat-line">
+                <span>Local Datasets Detected (<code>data/raw/</code>):</span>
+                <strong id="dashDatasetCount">—</strong>
+              </div>
+              <button type="button" class="btn-secondary btn-sm" data-goto="researchView">Inspect Datasets &amp; Limitations</button>
             </article>
 
-            <article class="card skeleton-map-card">
-              <h3>Upper-Body Joint Saliency &amp; Coverage Map</h3>
-              <p class="muted small" id="skeletonMapCaption">Visualizing anatomical coverage &amp; sequence attribution when active.</p>
-              <svg id="jointDiagramSvg" class="joint-diagram" viewBox="0 0 240 220" aria-label="Upper body joint saliency diagram"></svg>
+            <article class="card">
+              <h3>Recent Reports</h3>
+              <div id="dashRecentList" class="recent-list">
+                <p class="muted small">No analyses recorded yet for this account. Run your first Video Analysis to populate history.</p>
+              </div>
             </article>
           </div>
-
-          <article class="card">
-            <div class="domain-section-head">
-              <div>
-                <h3>Behavioral Indicator Domain Cards</h3>
-                <p class="muted small" id="featureSummaryLine"></p>
-              </div>
-              <span class="pill pill-muted">Facial Affect Strictly Exploratory</span>
-            </div>
-            <div id="domainsGrid" class="domains-grid"></div>
-          </article>
-
-          <article class="card">
-            <h3>Warnings, Limitations &amp; Next Steps</h3>
-            <ul id="warningsList" class="warnings-list"></ul>
-            <p class="clinical-note">
-              <strong>Clinical Next Step:</strong> Observations reflect movement and gaze statistics extracted over a short clip
-              and can vary with camera framing, lighting, occlusion, or missing modalities. Share printable reports with a qualified
-              pediatric specialist for validated assessment.
-            </p>
-          </article>
         </section>
-      </main>
 
-      <!-- VIEW 3: VISUAL ANALYTICS & METHODOLOGY SUMMARY -->
-      <section id="analyticsView" class="view-section" hidden>
-        <div class="card">
-          <span class="eyebrow">System Architecture &amp; Scientific Boundaries</span>
-          <h2>Visual Analytics &amp; Methodology Overview</h2>
-          <p class="muted">
-            ASDInsight is engineered around interpretable behavioral constructs, strict participant-level evaluation, and
-            conservative quality gating rather than black-box predictions.
-          </p>
-
-          <div class="analytics-grid">
-            <article class="methodology-card accent-teal">
-              <h4>1. Gaze &amp; Head Orientation</h4>
-              <p>Estimates camera-cone gaze ratio, gaze shift rate (Hz), and 3D head pitch/yaw dispersion using iris offsets and head Euler angles.</p>
-              <span class="pill-small">Gated if face landmarks absent</span>
-            </article>
-            <article class="methodology-card accent-indigo">
-              <h4>2. Repetitive Movement</h4>
-              <p>Computes FFT spectral peak ratios (0.5–7.0 Hz), autocorrelation periodicity, and torso-normalized velocity energy across wrists, elbows, and head.</p>
-              <span class="pill-small">Gap-safe across occlusions</span>
-            </article>
-            <article class="methodology-card accent-amber">
-              <h4>3. Posture &amp; Gestures</h4>
-              <p>Quantifies pointing holds, oscillatory waving cycles, wrist elevation showing gestures, and postural head-sway RMS over torso scale.</p>
-              <span class="pill-small">Cross-backend skeleton compatible</span>
-            </article>
-            <article class="methodology-card accent-slate">
-              <h4>4. Response to Name (Conditional)</h4>
-              <p>Measures head-yaw orienting response latency within 4.0s following explicit audio name-call onset timestamps when available.</p>
-              <span class="pill-small">Marked unavailable when muted</span>
-            </article>
-          </div>
-        </div>
-
-        <div class="two-col-grid">
-          <article class="card">
-            <h3>Quality &amp; Out-of-Distribution Gating</h3>
-            <ul class="clean-list">
-              <li><strong>Video QA Thresholds:</strong> Minimum resolution <code>320x240</code>, duration <code>10–180s</code>, brightness <code>35–230</code>, Laplacian blur variance <code>&ge; 40</code>, subject coverage <code>&ge; 0.60</code>.</li>
-              <li><strong>Missingness Gate:</strong> Inputs with <code>missing_feature_ratio &gt; 0.25</code> automatically return <code>insufficient_quality</code> (score withheld cleanly).</li>
-              <li><strong>Inconclusive Band:</strong> Calibrated scores near decision threshold inside <code>[0.35, 0.65]</code> surface as <code>inconclusive</code> rather than forcing binary certainty.</li>
-              <li><strong>Exploratory Exclusion:</strong> Facial affect features are logged visually but excluded from all ML risk scoring models.</li>
-            </ul>
-          </article>
-
-          <article class="card">
-            <h3>Open-Source Research Cohort Scope</h3>
-            <table class="data-table">
-              <thead>
-                <tr><th>Dataset</th><th>Modalities Locally</th><th>Known Scope Boundaries</th></tr>
-              </thead>
-              <tbody>
-                <tr><td><strong>MMASD</strong></td><td>2D OpenPose &amp; ROMP (32 subj.)</td><td>ASD activity cohort; lacks TD controls locally.</td></tr>
-                <tr><td><strong>DREAM</strong></td><td>Kinect v2 3D &amp; Gaze + ADOS (61 subj.)</td><td>ASD robot therapy cohort; omits hip landmarks.</td></tr>
-                <tr><td><strong>ChildPlay Gaze</strong></td><td>Gaze-target &amp; bbox CSVs</td><td>Metadata/annotations only; no ASD labels.</td></tr>
-                <tr><td><strong>SSBD</strong></td><td>XML behavior intervals</td><td>Stimming annotations only; no raw video/TD controls.</td></tr>
-                <tr><td><strong>MMDB / RTN</strong></td><td>Conditional loader</td><td>Subject to external DUA dataset access.</td></tr>
-              </tbody>
-            </table>
-          </article>
-        </div>
-      </section>
-
-      <!-- VIEW 4: PROFILE & PRIVACY SETTINGS -->
-      <section id="profileView" class="view-section" hidden>
-        <div class="two-col-grid">
-          <article class="card">
-            <span class="eyebrow">Browser-Local Preferences</span>
-            <h2>Researcher / Clinician Profile</h2>
-            <p class="muted small">Changes update your local workspace attribution immediately. Zero PII is transmitted or stored on the backend.</p>
-
-            <form id="profileForm" class="stack-form">
-              <div class="field-group">
-                <label for="profNameInput">Display Name</label>
-                <input id="profNameInput" type="text" required maxlength="80" />
+        <!-- PAGE 2: DEDICATED VIDEO UPLOAD & ANALYSIS -->
+        <section id="videoAnalysisView" class="page-view" hidden>
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Ephemeral Video Pipeline</span>
+                <h3>Upload Video &amp; Quality Assessment</h3>
+                <p class="muted small">Upload an MP4, MOV, AVI, or WEBM clip (max 150 MB, 10–180s recommended). Raw media is wiped immediately after extraction.</p>
               </div>
-              <div class="field-group">
-                <label for="profRoleInput">Role / Title</label>
-                <select id="profRoleInput">
-                  <option value="Pediatric Researcher">Pediatric Researcher</option>
-                  <option value="Developmental Specialist">Developmental Specialist</option>
-                  <option value="Clinical Screening Coordinator">Clinical Screening Coordinator</option>
-                  <option value="ML Systems Reviewer">ML Systems Reviewer</option>
-                </select>
+            </div>
+
+            <form id="videoUploadForm">
+              <label class="dropzone" for="videoFileInput" id="videoDropzone">
+                <input id="videoFileInput" type="file" accept=".mp4,.mov,.avi,.webm" />
+                <svg class="upload-icon" viewBox="0 0 48 48" aria-hidden="true">
+                  <rect x="6" y="10" width="36" height="28" rx="6" fill="#DCEBE4" stroke="#164E56" stroke-width="2.5"/>
+                  <path d="M24 30V18m0 0l-5 5m5-5l5 5" stroke="#164E56" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                </svg>
+                <span class="dropzone-title" id="dropzoneTitle">Drag &amp; drop a video clip here, or click to browse</span>
+                <span class="dropzone-hint">Supported formats: MP4, MOV, AVI, WEBM · Privacy-first zero-retention temporary decoding</span>
+              </label>
+
+              <div id="selectedVideoPanel" class="video-preview-panel" hidden>
+                <div class="video-preview-meta">
+                  <div>
+                    <strong id="selectedFileName">—</strong>
+                    <span class="muted small" id="selectedFileSize">—</span>
+                  </div>
+                  <button type="button" id="removeVideoBtn" class="btn-danger-outline btn-sm">Remove / Replace Video</button>
+                </div>
+                <video id="videoPreviewPlayer" class="video-player" controls muted playsinline></video>
               </div>
-              <div class="field-group">
-                <label for="profOrgInput">Institution / Organization</label>
-                <input id="profOrgInput" type="text" maxlength="100" />
+
+              <div class="field-group mt-14">
+                <label for="audioCuesField">Optional Name-Call Audio Onset Timestamps (seconds, comma-separated)</label>
+                <input id="audioCuesField" type="text" placeholder="e.g., 2.5, 8.0 (leave blank if the video has no explicit name-call cue)" />
+                <span class="field-hint">Response-to-Name latency requires explicit audio onset timestamps; otherwise it remains unmeasured honestly.</span>
               </div>
-              <div class="field-group">
-                <label for="profExportFmt">Preferred Report Format</label>
-                <select id="profExportFmt">
-                  <option value="pdf">PDF Screening-Support Report</option>
-                  <option value="html">Standalone Printable HTML</option>
-                  <option value="json">Structured JSON Data</option>
-                </select>
-              </div>
-              <div class="checkbox-row">
-                <input id="profCompactMeters" type="checkbox" />
-                <label for="profCompactMeters">Highlight exploratory facial affect caveats expanded by default</label>
-              </div>
-              <div class="actions">
-                <button type="submit" class="btn-primary">Save Workspace Profile</button>
-                <span id="profileSavedMsg" class="saved-msg" hidden>Saved locally.</span>
+
+              <div id="videoUploadFeedback" class="feedback-banner" hidden></div>
+
+              <div class="actions-bar">
+                <button type="button" id="quickQaBtn" class="btn-secondary" disabled>Run Video Quality Check</button>
+                <button type="submit" id="startAnalysisBtn" class="btn-primary" disabled>Start Behavioral Analysis</button>
               </div>
             </form>
+
+            <!-- Pre-Analysis Video Quality Assessment Card -->
+            <div id="preQaResultBox" class="qa-result-box" hidden>
+              <div class="qa-box-head">
+                <h4 id="preQaHeading">Video Quality Assessment</h4>
+                <span id="preQaStatusBadge" class="status-pill">—</span>
+              </div>
+              <div id="preQaMetricsGrid" class="qa-metrics-grid"></div>
+              <ul id="preQaWarningsList" class="clean-list small"></ul>
+            </div>
+
+            <!-- Live Multi-Stage Processing Progress -->
+            <div id="processingStepperBox" class="processing-box" hidden>
+              <div class="processing-head">
+                <h4>Behavioral Analysis Pipeline Progress</h4>
+                <span id="uploadPctBadge" class="status-pill pill-seafoam">0%</span>
+              </div>
+              <ol class="stage-list" id="processingStageList">
+                <li data-step="0"><span>1.</span> Uploading video securely to temporary storage</li>
+                <li data-step="1"><span>2.</span> Extracting frames &amp; technical metadata (OpenCV)</li>
+                <li data-step="2"><span>3.</span> Detecting body, face, iris &amp; hand landmarks (MediaPipe)</li>
+                <li data-step="3"><span>4.</span> Checking video &amp; coverage quality thresholds</li>
+                <li data-step="4"><span>5.</span> Extracting behavioral indicator features</li>
+                <li data-step="5"><span>6.</span> Running available ML &amp; explainability pipeline</li>
+                <li data-step="6"><span>7.</span> Deleting temporary raw video &amp; generating results</li>
+              </ol>
+            </div>
+          </div>
+
+          <!-- Optional Skeleton JSON Research Tool -->
+          <details class="card secondary-details">
+            <summary>Advanced Research Mode: Analyze Pre-Extracted Skeleton Sequence JSON</summary>
+            <p class="muted small mt-8">Submit pre-extracted canonical or harmonized upper-body skeleton landmarks strictly in memory (e.g., for testing without a camera).</p>
+            <form id="skeletonUploadForm">
+              <div class="actions-bar">
+                <button type="button" id="loadSampleSkeletonBtn" class="btn-secondary btn-sm">Load Synthetic Verification Sequence</button>
+                <label class="btn-secondary btn-sm file-btn">
+                  Import .json File
+                  <input id="skeletonFilePicker" type="file" accept=".json" hidden />
+                </label>
+              </div>
+              <textarea id="skeletonJsonField" class="mt-8" rows="6" placeholder='{"source_format": "canonical", "frames": [...]}'></textarea>
+              <div class="actions-bar mt-8">
+                <button type="submit" id="runSkeletonBtn" class="btn-primary btn-sm">Analyze Skeleton JSON</button>
+              </div>
+            </form>
+          </details>
+        </section>
+
+        <!-- PAGE 3: DEDICATED BEHAVIORAL RESULTS PAGE -->
+        <section id="resultsView" class="page-view" hidden>
+          <div id="noResultPlaceholder" class="card">
+            <h3>No Analysis Selected</h3>
+            <p class="muted">Run a new video analysis or select a report from Previous Reports to inspect detailed behavioral outputs.</p>
+            <button type="button" class="btn-primary" data-goto="videoAnalysisView">Go to Video Analysis</button>
+          </div>
+
+          <div id="resultsDashboardContent" hidden>
+            <div class="card results-top-bar">
+              <div>
+                <span class="eyebrow">Verified Backend Pipeline Output</span>
+                <h3>Behavioral Analysis Results</h3>
+                <p class="muted small" id="resOverviewLine">—</p>
+              </div>
+              <div class="actions-bar">
+                <a id="resDownloadPdfBtn" class="btn-primary" href="#" download>Download PDF Report</a>
+                <a id="resDownloadHtmlBtn" class="btn-secondary" href="#" download>HTML Report</a>
+                <a id="resDownloadJsonBtn" class="btn-secondary" href="#" download>JSON Data</a>
+              </div>
+            </div>
+
+            <!-- A. Analysis Overview & QA -->
+            <div class="two-col-grid">
+              <article class="card">
+                <span class="eyebrow">Section A</span>
+                <h3>Analysis Overview &amp; Quality Check</h3>
+                <div class="kv-list" id="resOverviewTable"></div>
+              </article>
+
+              <article class="card">
+                <span class="eyebrow">Privacy &amp; Pipeline Execution</span>
+                <h3>Ephemeral Stage Telemetry</h3>
+                <div id="resStagesList" class="stage-telemetry-list"></div>
+              </article>
+            </div>
+
+            <!-- H. Explainable AI & Available ML Analysis (Most Important) -->
+            <article class="card xai-highlight-card">
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Section G · Traceable Backend Output</span>
+                  <h3>Explainable AI &amp; Available ML Analysis</h3>
+                </div>
+                <span id="resMlStatusBadge" class="status-pill">—</span>
+              </div>
+              <p id="resMlHonestStatus" class="muted"></p>
+              <div id="resMlScoreRow" class="ml-score-row" hidden>
+                <div class="ml-metric-pill"><span>Indicator Tier:</span><strong id="resTierText">—</strong></div>
+                <div class="ml-metric-pill"><span>Score:</span><strong id="resScoreText">—</strong></div>
+                <div class="ml-metric-pill"><span>Confidence:</span><strong id="resConfText">—</strong></div>
+                <div class="ml-metric-pill"><span>Calibrated:</span><strong id="resCalibratedText">—</strong></div>
+              </div>
+              <div id="resXaiContent" class="xai-content"></div>
+            </article>
+
+            <!-- B & C: Gaze + Head & Body Movement (with Skeleton SVG) -->
+            <div class="two-col-grid">
+              <article class="card">
+                <span class="eyebrow">Section B</span>
+                <h3>Gaze &amp; Eye-Contact Indicators</h3>
+                <div id="resGazeContent"></div>
+              </article>
+
+              <article class="card">
+                <span class="eyebrow">Section C</span>
+                <h3>Head &amp; Body Movement</h3>
+                <div class="head-body-split">
+                  <div id="resHeadBodyContent"></div>
+                  <div class="skeleton-box">
+                    <svg id="resSkeletonSvg" class="skeleton-svg" viewBox="0 0 220 200" aria-label="Upper-body skeleton observation"></svg>
+                    <span class="muted small" id="resSkeletonCaption">Upper-body pose coverage</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <!-- D & E: Repetitive Movement + Gesture Analysis -->
+            <div class="two-col-grid">
+              <article class="card">
+                <span class="eyebrow">Section D</span>
+                <h3>Repetitive Movement Analysis</h3>
+                <div id="resRepetitiveContent"></div>
+              </article>
+
+              <article class="card">
+                <span class="eyebrow">Section E</span>
+                <h3>Gesture Analysis</h3>
+                <div id="resGestureContent"></div>
+              </article>
+            </div>
+
+            <!-- F: Response-to-Name + Exploratory Affect + Warnings -->
+            <div class="two-col-grid">
+              <article class="card">
+                <span class="eyebrow">Section F · Conditional Modality</span>
+                <h3>Response-to-Name &amp; Exploratory Facial Affect</h3>
+                <div id="resRtnAffectContent"></div>
+              </article>
+
+              <article class="card">
+                <span class="eyebrow">Audit &amp; Quality Flags</span>
+                <h3>Pipeline Warnings &amp; Clinical Guidance</h3>
+                <ul id="resWarningsList" class="clean-list small"></ul>
+                <p class="clinical-callout">
+                  Results should never be used independently to diagnose a child. Discuss quantitative findings with a qualified pediatric specialist.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 4: HOW IT WORKS -->
+        <section id="howItWorksView" class="page-view" hidden>
+          <article class="card">
+            <span class="eyebrow">End-to-End Methodology</span>
+            <h3>ASDInsight Behavioral Processing Workflow</h3>
+            <p class="muted">Every uploaded recording passes through transparent, deterministic computer vision and behavioral signal-processing stages:</p>
+            <div class="workflow-ribbon">
+              <div class="wf-step"><strong>1. Video Input</strong><span>OpenCV metadata &amp; FPS check (MP4, MOV, AVI, WEBM)</span></div>
+              <div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>2. Frame Extraction</strong><span>Consistent 15 FPS sampling &amp; blur/brightness QA</span></div>
+              <div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>3. Landmark Detection</strong><span>MediaPipe FaceMesh, Iris, Pose &amp; Hands + smoothing</span></div>
+              <div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>4. Feature Engineering</strong><span>Torso-normalized gaze, energy, FFT &amp; gesture kinematics</span></div>
+              <div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>5. ML Analysis</strong><span>Participant-grouped models (when calibrated bundle loaded)</span></div>
+              <div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>6. Explainable Results</strong><span>SHAP / joint saliency &amp; PDF screening report</span></div>
+            </div>
           </article>
 
+          <div class="two-col-grid">
+            <article class="card">
+              <h3>Automated Video Quality Gates</h3>
+              <ul class="clean-list">
+                <li><strong>Resolution &amp; FPS:</strong> Rejects or flags recordings below <code>320x240</code> or <code>10 FPS</code>.</li>
+                <li><strong>Duration:</strong> Validates clip length within <code>10s – 180s</code> to preserve spectral &amp; gaze reliability.</li>
+                <li><strong>Brightness &amp; Blur:</strong> Measures luminance (<code>35 – 230</code>) and Laplacian variance (<code>&ge; 40</code>).</li>
+                <li><strong>Coverage &amp; Missingness:</strong> Enforces minimum subject (<code>0.60</code>), face (<code>0.45</code>), and pose (<code>0.55</code>) coverage plus <code>missing_feature_ratio &le; 0.25</code>.</li>
+              </ul>
+            </article>
+
+            <article class="card">
+              <h3>Privacy-by-Design Architecture</h3>
+              <ul class="clean-list">
+                <li><strong>Ephemeral Decoding:</strong> Uploaded video bytes live strictly inside a per-request isolated temp folder during feature extraction.</li>
+                <li><strong>Automatic Deletion:</strong> A <code>finally:</code> guard deletes all raw video bytes and temp frames regardless of success or QA failure.</li>
+                <li><strong>No Public Exposure:</strong> User accounts and derived analysis reports are scoped strictly by authenticated session in local SQLite.</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <!-- PAGE 5: RESEARCH & DATASETS -->
+        <section id="researchView" class="page-view" hidden>
           <article class="card">
-            <div class="audit-head">
-              <div>
-                <span class="eyebrow">Privacy Telemetry</span>
-                <h2>Ephemeral Session Audit Log</h2>
-              </div>
-              <button type="button" id="clearLocalDataBtn" class="btn-danger-outline">Clear Local Session Data</button>
-            </div>
-            <p class="muted small">
-              Recent analyses executed in this browser session. Uploaded video files are wiped immediately after extraction.
+            <span class="eyebrow">Academic &amp; Data Foundations</span>
+            <h3>Research Datasets &amp; Honest Integration Scope</h3>
+            <p class="muted">
+              Status below is read dynamically from <code>data/raw/</code> and the codebase dataset registry. ASDInsight keeps
+              dataset-specific cohorts and labels strictly separated and avoids claiming general-population clinical diagnostic accuracy
+              without matched typically developing controls.
             </p>
-            <div id="sessionAuditContainer" class="audit-list">
-              <p class="muted">No analyses run yet in this browser session.</p>
+            <div class="workflow-ribbon mt-8">
+              <div class="wf-step"><strong>Video Input</strong></div><div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>Frame Extraction</strong></div><div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>Landmark Detection</strong></div><div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>Feature Engineering</strong></div><div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>ML Analysis</strong></div><div class="wf-arrow">&rarr;</div>
+              <div class="wf-step"><strong>Explainable Results</strong></div>
             </div>
           </article>
-        </div>
-      </section>
+
+          <div id="datasetsCardsGrid" class="datasets-grid">
+            <div class="card"><p class="muted">Loading live dataset inventory...</p></div>
+          </div>
+        </section>
+
+        <!-- PAGE 6: PREVIOUS REPORTS -->
+        <section id="reportsView" class="page-view" hidden>
+          <article class="card">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Account Report History</span>
+                <h3>Previous Behavioral Screening-Support Reports</h3>
+                <p class="muted small">Derived summaries stored under your account (raw video files were deleted at processing time).</p>
+              </div>
+              <button type="button" id="refreshReportsBtn" class="btn-secondary btn-sm">Refresh</button>
+            </div>
+
+            <div id="reportsTableWrap" class="table-wrap">
+              <p class="muted">Loading saved reports...</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- PAGE 7: ABOUT ASDINSIGHT -->
+        <section id="aboutView" class="page-view" hidden>
+          <article class="card">
+            <span class="eyebrow">Project Background</span>
+            <h3>About ASDInsight</h3>
+            <p>
+              <strong>ASDInsight: AI-Based Early Screening of Autism Spectrum Indicators Using Video Behavioral Analysis</strong>
+              is an academic and decision-support software platform integrating computer vision, kinematic normalization across skeleton
+              formats (MediaPipe, OpenPose, Kinect v2), behavioral signal processing, participant-grouped scikit-learn / SHAP models,
+              and printable clinical discussion reports.
+            </p>
+            <div class="disclaimer-box mt-14">
+              <div>
+                <strong>Clinical &amp; Ethical Boundary:</strong> Behavioral indicators extracted from short clips do not constitute an
+                autism spectrum disorder diagnosis. Outputs must never label a child as autistic or non-autistic autonomously and should
+                only aid structured review alongside qualified pediatric specialists.
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- PAGE 8: SETTINGS -->
+        <section id="settingsView" class="page-view" hidden>
+          <div class="two-col-grid">
+            <article class="card">
+              <span class="eyebrow">Workspace Preferences</span>
+              <h3>Account &amp; Export Settings</h3>
+              <form id="settingsForm" class="stack-form">
+                <div class="field-group">
+                  <label for="setFullName">Display Name</label>
+                  <input id="setFullName" type="text" required minlength="2" maxlength="80" />
+                </div>
+                <div class="field-group">
+                  <label for="setEmail">Email / Session Type</label>
+                  <input id="setEmail" type="text" disabled />
+                </div>
+                <div class="field-group">
+                  <label for="setPreferredExport">Default Report Export Format</label>
+                  <select id="setPreferredExport">
+                    <option value="pdf">PDF Screening-Support Report</option>
+                    <option value="html">Standalone Printable HTML</option>
+                    <option value="json">Structured JSON Summary</option>
+                  </select>
+                </div>
+                <div id="settingsFeedback" class="feedback-banner" hidden></div>
+                <button type="submit" class="btn-primary">Save Settings</button>
+              </form>
+            </article>
+
+            <article class="card">
+              <span class="eyebrow">Privacy &amp; Security Controls</span>
+              <h3>Session Security &amp; Stored Data</h3>
+              <p class="muted small" id="settingsSecurityDetail">Inspecting session status...</p>
+              <ul class="clean-list small">
+                <li><strong>Password Protection:</strong> Registered accounts store per-user salted <code>scrypt</code> digests — plaintext passwords are never saved.</li>
+                <li><strong>Raw Video Retention:</strong> Zero raw videos are stored in SQLite or filesystem folders after processing finishes.</li>
+              </ul>
+              <div class="actions-bar mt-14">
+                <button type="button" id="clearHistoryBtn" class="btn-danger-outline">Delete My Saved Reports</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=0.6.0"></script>
 </body>
 </html>

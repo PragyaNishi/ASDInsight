@@ -1,24 +1,42 @@
 (() => {
-  const STORAGE_PROFILE_KEY = "asdinsight_workspace_profile_v1";
-  const STORAGE_AUDIT_KEY = "asdinsight_session_audit_v1";
-  const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 48; // 301.59
+  const PAGE_TITLES = {
+    dashboardView: ["Overview", "Dashboard"],
+    videoAnalysisView: ["Ephemeral Processing", "Video Upload & Analysis"],
+    resultsView: ["Pipeline Output", "Behavioral Results"],
+    howItWorksView: ["Methodology", "How It Works"],
+    researchView: ["Academic Foundations", "Research & Datasets"],
+    reportsView: ["Account Archive", "Previous Reports"],
+    aboutView: ["Clinical & Ethical Scope", "About ASDInsight"],
+    settingsView: ["Preferences & Security", "Settings"],
+  };
 
-  const entryGateView = document.getElementById("entryGateView");
-  const workspaceShell = document.getElementById("workspaceShell");
-  const healthPill = document.getElementById("modelStatusPill");
-  const navTabs = document.querySelectorAll(".nav-tab");
-  const views = document.querySelectorAll(".view-section");
-  const studioTabs = document.querySelectorAll(".tab-btn");
-  const studioPanels = document.querySelectorAll(".tab-panel");
+  let authMode = "signin";
+  let currentUser = null;
+  let selectedVideoFile = null;
+  let previewObjectUrl = null;
+  let currentResult = null;
 
-  const videoForm = document.getElementById("videoForm");
-  const skeletonForm = document.getElementById("skeletonForm");
-  const videoInput = document.getElementById("videoFileInput");
-  const videoLabel = document.getElementById("videoFileLabel");
-  const videoPreviewMeta = document.getElementById("videoPreviewMeta");
-  const dropzone = document.getElementById("dropzone");
-  const errorBox = document.getElementById("errorBox");
-  const resultsSection = document.getElementById("resultsSection");
+  const authPage = document.getElementById("authPage");
+  const appShell = document.getElementById("appShell");
+  const sidebar = document.getElementById("sidebar");
+
+  const tabSignIn = document.getElementById("tabSignIn");
+  const tabCreateAccount = document.getElementById("tabCreateAccount");
+  const fullNameGroup = document.getElementById("fullNameGroup");
+  const authFullName = document.getElementById("authFullName");
+  const authEmail = document.getElementById("authEmail");
+  const authPassword = document.getElementById("authPassword");
+  const authFeedback = document.getElementById("authFeedback");
+
+  const videoFileInput = document.getElementById("videoFileInput");
+  const videoDropzone = document.getElementById("videoDropzone");
+  const selectedVideoPanel = document.getElementById("selectedVideoPanel");
+  const videoPreviewPlayer = document.getElementById("videoPreviewPlayer");
+  const quickQaBtn = document.getElementById("quickQaBtn");
+  const startAnalysisBtn = document.getElementById("startAnalysisBtn");
+  const videoUploadFeedback = document.getElementById("videoUploadFeedback");
+  const preQaResultBox = document.getElementById("preQaResultBox");
+  const processingStepperBox = document.getElementById("processingStepperBox");
 
   function esc(val) {
     return String(val ?? "")
@@ -29,266 +47,504 @@
       .replaceAll("'", "&#39;");
   }
 
-  function loadProfile() {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_PROFILE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
+  function fmtNum(val, digits = 3) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "Unavailable";
+    return Number(val).toFixed(digits);
   }
 
-  function saveProfile(profile) {
-    try {
-      window.localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
-    } catch {
-      // Ignore storage quota restrictions silently
-    }
+  function prettyName(key) {
+    return String(key).replaceAll("__", ": ").replaceAll("_", " ");
   }
 
-  function loadAuditLog() {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_AUDIT_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function appendAuditEntry(entry) {
-    const items = loadAuditLog();
-    items.unshift(entry);
-    try {
-      window.localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(items.slice(0, 20)));
-    } catch {
-      // Ignore storage quota errors
-    }
-    renderAuditLog();
-  }
-
-  function computeInitials(name) {
-    const parts = (name || "Guest").trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) return "GD";
+  function initialsFromName(name) {
+    const parts = (name || "U").trim().split(/\s+/).filter(Boolean);
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
-  function applyProfileToUI(profile) {
-    if (!profile) {
-      entryGateView.hidden = false;
-      workspaceShell.hidden = true;
+  function showBanner(el, msg, isError = true) {
+    el.textContent = msg;
+    el.className = `feedback-banner ${isError ? "feedback-error" : "feedback-success"}`;
+    el.hidden = false;
+  }
+
+  function hideBanner(el) {
+    el.hidden = true;
+    el.textContent = "";
+  }
+
+  async function apiJson(url, options = {}) {
+    const resp = await fetch(url, { credentials: "same-origin", ...options });
+    const text = await resp.text();
+    let payload = {};
+    try {
+      payload = text ? JSON.parse(text) : {};
+    } catch {
+      payload = { detail: text || "Unexpected server response." };
+    }
+    if (!resp.ok) {
+      const detail = typeof payload.detail === "string"
+        ? payload.detail
+        : JSON.stringify(payload.detail || payload);
+      const err = new Error(detail || `HTTP ${resp.status}`);
+      err.status = resp.status;
+      throw err;
+    }
+    return payload;
+  }
+
+  // ---------------- AUTHENTICATION & PASSWORD EYE TOGGLE ----------------
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    const isCreate = mode === "create";
+    tabSignIn.classList.toggle("active", !isCreate);
+    tabSignIn.setAttribute("aria-selected", String(!isCreate));
+    tabCreateAccount.classList.toggle("active", isCreate);
+    tabCreateAccount.setAttribute("aria-selected", String(isCreate));
+
+    fullNameGroup.hidden = !isCreate;
+    authFullName.required = isCreate;
+    authPassword.autocomplete = isCreate ? "new-password" : "current-password";
+    document.getElementById("authTitle").textContent = isCreate
+      ? "Create Your Account"
+      : "Sign In to ASDInsight";
+    document.getElementById("authSubtitle").textContent = isCreate
+      ? "Register a local workspace account with scrypt password hashing."
+      : "Access the screening dashboard, video quality pipeline, and your saved reports.";
+    document.getElementById("authSubmitBtn").textContent = isCreate ? "Create Account" : "Sign In";
+    hideBanner(authFeedback);
+  }
+
+  tabSignIn.addEventListener("click", () => setAuthMode("signin"));
+  tabCreateAccount.addEventListener("click", () => setAuthMode("create"));
+
+  const togglePasswordBtn = document.getElementById("togglePasswordBtn");
+  const eyeIconOpen = document.getElementById("eyeIconOpen");
+  const eyeIconClosed = document.getElementById("eyeIconClosed");
+  togglePasswordBtn.addEventListener("click", () => {
+    const currentlyHidden = authPassword.type === "password";
+    authPassword.type = currentlyHidden ? "text" : "password";
+    togglePasswordBtn.setAttribute("aria-pressed", String(currentlyHidden));
+    togglePasswordBtn.setAttribute("aria-label", currentlyHidden ? "Hide password" : "Show password");
+    eyeIconOpen.hidden = currentlyHidden;
+    eyeIconClosed.hidden = !currentlyHidden;
+  });
+
+  document.getElementById("authForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideBanner(authFeedback);
+    const email = authEmail.value.trim();
+    const password = authPassword.value;
+    const fullName = authFullName.value.trim();
+
+    if (authMode === "create" && fullName.length < 2) {
+      showBanner(authFeedback, "Please enter your full name (at least 2 characters).");
       return;
     }
-    entryGateView.hidden = true;
-    workspaceShell.hidden = false;
-
-    document.getElementById("userDisplayName").textContent = profile.name || "Guest Demo";
-    document.getElementById("userDisplayRole").textContent = profile.role || "Pediatric Researcher";
-    document.getElementById("userInitials").textContent = computeInitials(profile.name);
-
-    document.getElementById("profNameInput").value = profile.name || "";
-    document.getElementById("profRoleInput").value = profile.role || "Pediatric Researcher";
-    document.getElementById("profOrgInput").value = profile.organization || "";
-    document.getElementById("profExportFmt").value = profile.exportFormat || "pdf";
-    document.getElementById("profCompactMeters").checked = Boolean(profile.expandExploratory);
-
-    highlightPreferredExport(profile.exportFormat || "pdf");
-  }
-
-  function highlightPreferredExport(fmt) {
-    const map = {
-      pdf: "downloadPdfBtn",
-      html: "downloadHtmlBtn",
-      json: "downloadJsonBtn",
-    };
-    Object.entries(map).forEach(([key, id]) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.className = key === fmt ? "btn-primary" : "btn-secondary";
-    });
-  }
-
-  function switchView(viewId) {
-    navTabs.forEach((t) => {
-      t.classList.toggle("active", t.dataset.view === viewId);
-    });
-    views.forEach((v) => {
-      const match = v.id === viewId;
-      v.classList.toggle("active", match);
-      v.hidden = !match;
-    });
-  }
-
-  navTabs.forEach((tab) => {
-    tab.addEventListener("click", () => switchView(tab.dataset.view));
-  });
-
-  document.getElementById("signInForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const profile = {
-      name: document.getElementById("loginNameInput").value.trim() || "Research User",
-      role: document.getElementById("loginRoleInput").value,
-      organization: document.getElementById("loginOrgInput").value.trim(),
-      exportFormat: "pdf",
-      expandExploratory: true,
-      mode: "named",
-    };
-    saveProfile(profile);
-    applyProfileToUI(profile);
-    switchView("workbenchView");
-    refreshHealth();
-  });
-
-  document.getElementById("guestDemoBtn").addEventListener("click", () => {
-    const profile = {
-      name: "Guest Demo",
-      role: "Pediatric Researcher",
-      organization: "Local Evaluation Session",
-      exportFormat: "pdf",
-      expandExploratory: true,
-      mode: "guest",
-    };
-    saveProfile(profile);
-    applyProfileToUI(profile);
-    switchView("workbenchView");
-    refreshHealth();
-  });
-
-  document.getElementById("signOutBtn").addEventListener("click", () => {
-    try {
-      window.localStorage.removeItem(STORAGE_PROFILE_KEY);
-    } catch {
-      // ignore
-    }
-    applyProfileToUI(null);
-  });
-
-  document.getElementById("profileForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const existing = loadProfile() || {};
-    const updated = {
-      ...existing,
-      name: document.getElementById("profNameInput").value.trim() || "Research User",
-      role: document.getElementById("profRoleInput").value,
-      organization: document.getElementById("profOrgInput").value.trim(),
-      exportFormat: document.getElementById("profExportFmt").value,
-      expandExploratory: document.getElementById("profCompactMeters").checked,
-    };
-    saveProfile(updated);
-    applyProfileToUI(updated);
-    const saved = document.getElementById("profileSavedMsg");
-    saved.hidden = false;
-    window.setTimeout(() => { saved.hidden = true; }, 2200);
-  });
-
-  document.getElementById("clearLocalDataBtn").addEventListener("click", () => {
-    try {
-      window.localStorage.removeItem(STORAGE_AUDIT_KEY);
-    } catch {
-      // ignore
-    }
-    renderAuditLog();
-  });
-
-  function renderAuditLog() {
-    const container = document.getElementById("sessionAuditContainer");
-    const items = loadAuditLog();
-    if (!items.length) {
-      container.innerHTML = "<p class='muted'>No analyses run yet in this browser session.</p>";
+    if (!email || !email.includes("@")) {
+      showBanner(authFeedback, "Please enter a valid email address.");
       return;
     }
-    container.innerHTML = items.map((it) => `
-      <div class="audit-item">
-        <div class="audit-top">
-          <span>${esc(it.analysis_id)} (${esc(it.input_type)})</span>
-          <span class="verified-text">${it.raw_media_deleted ? "Raw Media Deleted: Verified" : "In-Memory"}</span>
-        </div>
-        <div class="muted">Tier: ${esc(it.tier)} | UTC: ${esc(it.created_at_utc)}</div>
-      </div>
-    `).join("");
+    if (!password || (authMode === "create" && password.length < 8)) {
+      showBanner(
+        authFeedback,
+        authMode === "create"
+          ? "Password must be at least 8 characters long."
+          : "Please enter your password."
+      );
+      return;
+    }
+
+    const submitBtn = document.getElementById("authSubmitBtn");
+    submitBtn.disabled = true;
+    try {
+      const endpoint = authMode === "create" ? "/api/v1/auth/register" : "/api/v1/auth/login";
+      const body = authMode === "create"
+        ? { full_name: fullName, email, password }
+        : { email, password };
+      const user = await apiJson(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      showBanner(
+        authFeedback,
+        authMode === "create" ? "Account created cleanly. Opening dashboard..." : "Signed in. Opening dashboard...",
+        false
+      );
+      authPassword.value = "";
+      await enterAuthenticatedApp(user);
+    } catch (err) {
+      showBanner(authFeedback, err.message);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("demoAuthBtn").addEventListener("click", async () => {
+    hideBanner(authFeedback);
+    const btn = document.getElementById("demoAuthBtn");
+    btn.disabled = true;
+    try {
+      const user = await apiJson("/api/v1/auth/demo", { method: "POST" });
+      await enterAuthenticatedApp(user);
+    } catch (err) {
+      showBanner(authFeedback, err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("logoutBtn").addEventListener("click", async () => {
+    try {
+      await apiJson("/api/v1/auth/logout", { method: "POST" });
+    } catch {
+      // Clear local UI state regardless
+    }
+    currentUser = null;
+    currentResult = null;
+    appShell.hidden = true;
+    authPage.hidden = false;
+    hideBanner(authFeedback);
+  });
+
+  // ---------------- NAVIGATION ----------------
+
+  function navigateTo(pageId) {
+    document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.page === pageId);
+    });
+    document.querySelectorAll(".page-view").forEach((view) => {
+      const match = view.id === pageId;
+      view.classList.toggle("active", match);
+      view.hidden = !match;
+    });
+    const [kicker, title] = PAGE_TITLES[pageId] || ["ASDInsight", "Workspace"];
+    document.getElementById("headerKicker").textContent = kicker;
+    document.getElementById("headerTitle").textContent = title;
+    sidebar.classList.remove("open");
+
+    if (pageId === "dashboardView") loadDashboard();
+    if (pageId === "researchView") loadDatasets();
+    if (pageId === "reportsView") loadPreviousReports();
+    if (pageId === "settingsView") syncSettingsView();
   }
 
-  async function refreshHealth() {
+  document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => navigateTo(btn.dataset.page));
+  });
+
+  document.querySelectorAll("[data-goto]").forEach((btn) => {
+    btn.addEventListener("click", () => navigateTo(btn.dataset.goto));
+  });
+
+  document.getElementById("dashStartBtn").addEventListener("click", () => {
+    navigateTo("videoAnalysisView");
+  });
+
+  document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+    sidebar.classList.toggle("open");
+  });
+
+  async function enterAuthenticatedApp(user) {
+    currentUser = user;
+    authPage.hidden = true;
+    appShell.hidden = false;
+
+    document.getElementById("userInitialsBadge").textContent = initialsFromName(user.full_name);
+    document.getElementById("userNameText").textContent = user.full_name;
+    document.getElementById("userAuthModeText").textContent = user.is_demo
+      ? "Local Demo Session"
+      : "Hashed Account";
+
+    syncSettingsView();
+    navigateTo("dashboardView");
+  }
+
+  function syncSettingsView() {
+    if (!currentUser) return;
+    document.getElementById("setFullName").value = currentUser.full_name || "";
+    document.getElementById("setEmail").value = currentUser.email || "";
+    document.getElementById("setPreferredExport").value = currentUser.preferred_export || "pdf";
+    document.getElementById("settingsSecurityDetail").textContent = currentUser.is_demo
+      ? "Active Mode: Local Demonstration Session (temporary demo identity; register an email/password account for persistent hashed login)."
+      : `Active Mode: Registered Local Account (${currentUser.auth_mode}) authenticated via salted scrypt hash + HTTP-only cookie.`;
+  }
+
+  // ---------------- DASHBOARD ----------------
+
+  async function loadDashboard() {
     try {
-      const resp = await fetch("/api/v1/health");
-      if (!resp.ok) throw new Error("Health check failed");
-      const data = await resp.json();
+      const data = await apiJson("/api/v1/dashboard");
+      document.getElementById("welcomeUserHeading").textContent = `Welcome, ${data.user.full_name}`;
+      document.getElementById("dashTotalAnalyses").textContent = String(data.total_analyses);
+      document.getElementById("dashRecentCount").textContent = String(data.recent_reports.length);
+      document.getElementById("dashIndicatorsSummary").textContent =
+        `${data.behavioral_domains_core} Core + ${data.behavioral_domains_exploratory} Exploratory`;
+      document.getElementById("dashModelDetail").textContent = data.model_status_detail;
+      document.getElementById("dashDatasetCount").textContent =
+        `${data.available_local_datasets} / ${data.total_registered_datasets} folders populated`;
+
+      const modelPill = document.getElementById("headerModelPill");
       if (data.model_loaded) {
-        healthPill.textContent = `Model Active (${data.model_version || "loaded"})`;
-        healthPill.className = "pill pill-ok";
+        modelPill.textContent = `Model Ready (${data.model_version || "loaded"})`;
+        modelPill.className = "status-pill pill-seafoam";
       } else {
-        healthPill.textContent = "Indicators-Only Mode (No Model)";
-        healthPill.className = "pill pill-muted";
+        modelPill.textContent = "Indicators Active · No Classifier Bundle";
+        modelPill.className = "status-pill pill-warn";
       }
-    } catch {
-      healthPill.textContent = "API Status Unknown";
-      healthPill.className = "pill pill-muted";
+
+      const recentEl = document.getElementById("dashRecentList");
+      if (!data.recent_reports.length) {
+        recentEl.innerHTML =
+          "<p class='muted small'>No analyses recorded yet for this account. Run a Video Analysis to view saved reports.</p>";
+      } else {
+        recentEl.innerHTML = data.recent_reports.map((r) => `
+          <div class="recent-row">
+            <div>
+              <strong>${esc(r.source_filename || r.analysis_id)}</strong>
+              <div class="muted small">${esc(r.created_at_utc.slice(0, 19).replace("T", " "))} UTC · QA: ${esc(r.qa_status)}</div>
+            </div>
+            <button type="button" class="btn-secondary btn-sm open-report-btn" data-id="${esc(r.analysis_id)}">Open</button>
+          </div>
+        `).join("");
+        recentEl.querySelectorAll(".open-report-btn").forEach((b) => {
+          b.addEventListener("click", () => openReportById(b.dataset.id));
+        });
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        appShell.hidden = true;
+        authPage.hidden = false;
+      }
     }
   }
 
-  studioTabs.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      studioTabs.forEach((b) => {
-        b.classList.remove("active");
-        b.setAttribute("aria-selected", "false");
-      });
-      studioPanels.forEach((p) => {
-        p.classList.remove("active");
-        p.hidden = true;
-      });
-      btn.classList.add("active");
-      btn.setAttribute("aria-selected", "true");
-      const target = document.querySelector(`[data-panel="${btn.dataset.tab}"]`);
-      if (target) {
-        target.classList.add("active");
-        target.hidden = false;
-      }
-    });
-  });
+  // ---------------- VIDEO UPLOAD, QA & STAGE PROGRESS ----------------
 
-  function updateVideoPreview(file) {
+  function clearSelectedVideo() {
+    selectedVideoFile = null;
+    videoFileInput.value = "";
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+    }
+    videoPreviewPlayer.removeAttribute("src");
+    videoPreviewPlayer.load();
+    selectedVideoPanel.hidden = true;
+    preQaResultBox.hidden = true;
+    quickQaBtn.disabled = true;
+    startAnalysisBtn.disabled = true;
+    hideBanner(videoUploadFeedback);
+  }
+
+  function handleVideoSelection(file) {
+    hideBanner(videoUploadFeedback);
+    preQaResultBox.hidden = true;
+    processingStepperBox.hidden = true;
     if (!file) {
-      videoLabel.textContent = "Select or drop a local video clip (.mp4, .mov, .avi, .webm)";
-      videoPreviewMeta.hidden = true;
-      videoPreviewMeta.textContent = "";
+      clearSelectedVideo();
       return;
     }
-    const ext = file.name.includes(".") ? file.name.split(".").pop().toUpperCase() : "VIDEO";
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
-    videoLabel.textContent = `Ready: ${file.name}`;
-    videoPreviewMeta.textContent = `File Preview · Container: ${ext} | Size: ${sizeMb} MB (raw video wiped after feature extraction)`;
-    videoPreviewMeta.hidden = false;
+    const nameLower = file.name.toLowerCase();
+    const validExts = [".mp4", ".mov", ".avi", ".webm"];
+    if (!validExts.some((ext) => nameLower.endsWith(ext))) {
+      clearSelectedVideo();
+      showBanner(videoUploadFeedback, `Unsupported format '${file.name}'. Please choose an MP4, MOV, AVI, or WEBM clip.`);
+      return;
+    }
+    if (file.size === 0) {
+      clearSelectedVideo();
+      showBanner(videoUploadFeedback, "The selected file is 0 bytes and cannot be processed.");
+      return;
+    }
+    if (file.size > 150 * 1024 * 1024) {
+      clearSelectedVideo();
+      showBanner(videoUploadFeedback, "Video exceeds the 150 MB upload limit.");
+      return;
+    }
+
+    selectedVideoFile = file;
+    document.getElementById("selectedFileName").textContent = file.name;
+    document.getElementById("selectedFileSize").textContent =
+      ` · ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = URL.createObjectURL(file);
+    videoPreviewPlayer.src = previewObjectUrl;
+    selectedVideoPanel.hidden = false;
+    quickQaBtn.disabled = false;
+    startAnalysisBtn.disabled = false;
   }
 
-  if (videoInput) {
-    videoInput.addEventListener("change", () => {
-      updateVideoPreview(videoInput.files && videoInput.files[0]);
+  videoFileInput.addEventListener("change", () => {
+    handleVideoSelection(videoFileInput.files && videoFileInput.files[0]);
+  });
+
+  document.getElementById("removeVideoBtn").addEventListener("click", clearSelectedVideo);
+
+  ["dragover", "dragenter"].forEach((ev) => {
+    videoDropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      videoDropzone.classList.add("dragover");
     });
-  }
+  });
+  ["dragleave", "drop"].forEach((ev) => {
+    videoDropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      videoDropzone.classList.remove("dragover");
+    });
+  });
+  videoDropzone.addEventListener("drop", (e) => {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleVideoSelection(e.dataTransfer.files[0]);
+    }
+  });
 
-  if (dropzone) {
-    ["dragover", "dragenter"].forEach((ev) => {
-      dropzone.addEventListener(ev, (e) => {
-        e.preventDefault();
-        dropzone.classList.add("dragover");
+  quickQaBtn.addEventListener("click", async () => {
+    if (!selectedVideoFile) return;
+    hideBanner(videoUploadFeedback);
+    quickQaBtn.disabled = true;
+    quickQaBtn.textContent = "Checking Quality...";
+    try {
+      const fd = new FormData();
+      fd.append("file", selectedVideoFile);
+      const qaRes = await apiJson("/api/v1/analyze/video/quality-check", {
+        method: "POST",
+        body: fd,
       });
-    });
-    ["dragleave", "drop"].forEach((ev) => {
-      dropzone.addEventListener(ev, (e) => {
-        e.preventDefault();
-        dropzone.classList.remove("dragover");
-      });
-    });
-    dropzone.addEventListener("drop", (e) => {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        videoInput.files = e.dataTransfer.files;
-        videoInput.dispatchEvent(new Event("change"));
-      }
+      renderPreQaResult(qaRes);
+    } catch (err) {
+      showBanner(videoUploadFeedback, `Quality check failed: ${err.message}`);
+    } finally {
+      quickQaBtn.disabled = false;
+      quickQaBtn.textContent = "Run Video Quality Check";
+    }
+  });
+
+  function renderPreQaResult(qaRes) {
+    preQaResultBox.hidden = false;
+    const qa = qaRes.qa_report;
+    const badge = document.getElementById("preQaStatusBadge");
+    badge.textContent = qa.passed ? `QA ${qa.status.toUpperCase()}` : "QA FAILED — UPLOAD ANOTHER CLIP";
+    badge.className = `status-pill ${qa.passed ? "pill-seafoam" : "pill-danger"}`;
+
+    const vm = qaRes.video_metadata;
+    const chips = [
+      ["Resolution", vm ? `${vm.width}x${vm.height}` : "Unreadable"],
+      ["Duration", vm ? `${vm.duration_sec.toFixed(1)}s` : "Unreadable"],
+      ["FPS", vm ? vm.fps.toFixed(1) : "N/A"],
+      ["Brightness Mean", fmtNum(qa.brightness_mean, 1)],
+      ["Blur Variance", fmtNum(qa.blur_score, 1)],
+      ["Temp Video Wiped", qaRes.privacy.raw_media_deleted ? "Yes" : "Pending"],
+    ];
+    document.getElementById("preQaMetricsGrid").innerHTML = chips
+      .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+      .join("");
+
+    const warnEl = document.getElementById("preQaWarningsList");
+    const msgs = qaRes.warnings || [];
+    warnEl.innerHTML = msgs.length
+      ? msgs.map((m) => `<li>${esc(m)}</li>`).join("")
+      : "<li>Technical video quality checks passed. Proceed to full behavioral landmark analysis for face/pose visibility checks.</li>";
+  }
+
+  function setStepperProgress(activeIndex, status = "active") {
+    const items = document.querySelectorAll("#processingStageList li");
+    items.forEach((li, idx) => {
+      li.className = "";
+      if (idx < activeIndex) li.classList.add("stage-done");
+      else if (idx === activeIndex) li.classList.add(`stage-${status}`);
     });
   }
 
-  document.getElementById("loadSyntheticDemoBtn").addEventListener("click", () => {
+  function uploadVideoWithProgress(formData) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/v1/analyze/video");
+      xhr.withCredentials = true;
+
+      let stageTicker = null;
+      let visualStep = 1;
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) {
+          const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+          document.getElementById("uploadPctBadge").textContent = `${pct}% uploaded`;
+          if (pct >= 100 && !stageTicker) {
+            document.getElementById("uploadPctBadge").textContent = "Processing backend...";
+            setStepperProgress(1, "active");
+            stageTicker = window.setInterval(() => {
+              if (visualStep < 5) {
+                visualStep += 1;
+                setStepperProgress(visualStep, "active");
+              }
+            }, 900);
+          }
+        }
+      };
+
+      xhr.onload = () => {
+        if (stageTicker) window.clearInterval(stageTicker);
+        let parsed = {};
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+        } catch {
+          parsed = { detail: "Invalid JSON response from backend." };
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed);
+        } else {
+          reject(new Error(parsed.detail || `Server returned HTTP ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => {
+        if (stageTicker) window.clearInterval(stageTicker);
+        reject(new Error("Network error while communicating with analysis backend."));
+      };
+
+      xhr.send(formData);
+    });
+  }
+
+  document.getElementById("videoUploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!selectedVideoFile) {
+      showBanner(videoUploadFeedback, "Please select a video clip first.");
+      return;
+    }
+    hideBanner(videoUploadFeedback);
+    processingStepperBox.hidden = false;
+    setStepperProgress(0, "active");
+    document.getElementById("uploadPctBadge").textContent = "0%";
+    quickQaBtn.disabled = true;
+    startAnalysisBtn.disabled = true;
+
+    try {
+      const fd = new FormData();
+      fd.append("file", selectedVideoFile);
+      const cuesRaw = document.getElementById("audioCuesField").value.trim();
+      if (cuesRaw) fd.append("audio_cues_json", cuesRaw);
+
+      const result = await uploadVideoWithProgress(fd);
+      setStepperProgress(7, "done");
+      document.getElementById("uploadPctBadge").textContent = "Completed";
+      renderAnalysisResult(result);
+      navigateTo("resultsView");
+    } catch (err) {
+      setStepperProgress(1, "failed");
+      document.getElementById("uploadPctBadge").textContent = "Failed";
+      showBanner(videoUploadFeedback, `Analysis failed cleanly: ${err.message}`);
+    } finally {
+      quickQaBtn.disabled = !selectedVideoFile;
+      startAnalysisBtn.disabled = !selectedVideoFile;
+    }
+  });
+
+  // ---------------- ADVANCED SKELETON JSON ----------------
+
+  document.getElementById("loadSampleSkeletonBtn").addEventListener("click", () => {
     const frames = [];
     for (let i = 0; i < 24; i += 1) {
       const t = i / 15.0;
@@ -300,7 +556,6 @@
       facePts[263] = { x: 0.10, y: -0.52, z: 0.0, visibility: 0.95 };
       const irisR = Array.from({ length: 5 }, () => ({ x: -0.06, y: -0.52, z: 0.0, visibility: 0.95 }));
       const irisL = Array.from({ length: 5 }, () => ({ x: 0.06, y: -0.52, z: 0.0, visibility: 0.95 }));
-
       frames.push({
         frame_index: i,
         timestamp_sec: Number(t.toFixed(4)),
@@ -328,361 +583,429 @@
         normalized: true,
       });
     }
-    const demoPayload = {
-      sample_id: "synthetic-demo-seq",
-      source_format: "canonical",
-      frames,
-      audio_cues: [{ onset_sec: 0.5, cue_label: "name_call", source: "synthetic_test" }],
-      normalize_input: false,
-    };
-    document.getElementById("skeletonJsonInput").value = JSON.stringify(demoPayload, null, 2);
+    document.getElementById("skeletonJsonField").value = JSON.stringify(
+      { sample_id: "synthetic-verification-seq", source_format: "canonical", frames, audio_cues: [{ onset_sec: 0.5, source: "synthetic_test" }], normalize_input: false },
+      null,
+      2
+    );
   });
 
-  document.getElementById("skeletonFileInput").addEventListener("change", async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    document.getElementById("skeletonJsonInput").value = await file.text();
+  document.getElementById("skeletonFilePicker").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) document.getElementById("skeletonJsonField").value = await f.text();
   });
 
-  function showError(msg) {
-    errorBox.textContent = msg;
-    errorBox.hidden = false;
-  }
-
-  function clearError() {
-    errorBox.hidden = true;
-    errorBox.textContent = "";
-  }
-
-  function fmtNum(v, digits = 3) {
-    if (v === null || v === undefined || Number.isNaN(v)) return "Unavailable";
-    return Number(v).toFixed(digits);
-  }
-
-  function prettyKey(k) {
-    return k.replaceAll("__", ": ").replaceAll("_", " ");
-  }
-
-  function setRadialGauge(circleId, textId, ratio, labelOverride) {
-    const circle = document.getElementById(circleId);
-    const label = document.getElementById(textId);
-    if (ratio === null || ratio === undefined || Number.isNaN(ratio)) {
-      circle.style.strokeDashoffset = GAUGE_CIRCUMFERENCE.toFixed(2);
-      label.textContent = labelOverride || "N/A";
-      return;
-    }
-    const clamped = Math.max(0, Math.min(1, Number(ratio)));
-    const offset = GAUGE_CIRCUMFERENCE * (1 - clamped);
-    circle.style.strokeDashoffset = offset.toFixed(2);
-    label.textContent = `${Math.round(clamped * 100)}%`;
-  }
-
-  function renderUpperBodySvg(data) {
-    const svg = document.getElementById("jointDiagramSvg");
-    const caption = document.getElementById("skeletonMapCaption");
-    const coords = {
-      head: [120, 34],
-      left_shoulder: [164, 72],
-      right_shoulder: [76, 72],
-      left_elbow: [184, 118],
-      right_elbow: [56, 118],
-      left_wrist: [198, 162],
-      right_wrist: [42, 162],
-      left_hip: [148, 178],
-      right_hip: [92, 178],
-    };
-    const edges = [
-      ["head", "left_shoulder"], ["head", "right_shoulder"],
-      ["left_shoulder", "right_shoulder"],
-      ["left_shoulder", "left_elbow"], ["left_elbow", "left_wrist"],
-      ["right_shoulder", "right_elbow"], ["right_elbow", "right_wrist"],
-      ["left_shoulder", "left_hip"], ["right_shoulder", "right_hip"],
-      ["left_hip", "right_hip"],
-    ];
-
-    const salMap = (data.sequence_attribution && data.sequence_attribution.top_joints) || null;
-    const poseAvailable = data.modality_availability && data.modality_availability.pose_landmarks_available;
-    const faceAvailable = data.modality_availability && data.modality_availability.face_landmarks_available;
-
-    if (salMap) {
-      caption.textContent = "Joint node size & deep plum intensity indicate sequence saliency weight.";
-    } else if (poseAvailable) {
-      caption.textContent = `Pose landmarks active${faceAvailable ? " (with face orientation)" : " (face absent)"}. Tabular indicator mode.`;
-    } else {
-      caption.textContent = "Pose landmarks unavailable for this input.";
-    }
-
-    const lines = edges.map(([u, v]) => {
-      const [x1, y1] = coords[u];
-      const [x2, y2] = coords[v];
-      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${poseAvailable ? "#854F6C" : "#DFB6B2"}" stroke-width="3" stroke-linecap="round" />`;
-    }).join("");
-
-    const maxSal = salMap ? Math.max(0.05, ...Object.values(salMap)) : 1.0;
-    const nodes = Object.entries(coords).map(([name, [cx, cy]]) => {
-      let r = 7;
-      let fill = poseAvailable ? "#522B5B" : "#DFB6B2";
-      let tip = name.replaceAll("_", " ");
-      if (salMap && name in salMap) {
-        const weight = Number(salMap[name]);
-        const norm = weight / maxSal;
-        r = 6 + norm * 8;
-        fill = weight > 0 ? (norm > 0.5 ? "#2B124C" : "#522B5B") : "#854F6C";
-        tip = `${tip}: ${weight.toFixed(3)}`;
-      }
-      return `<g><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${fill}" stroke="#FBE4D8" stroke-width="2" /></g>`;
-    }).join("");
-
-    svg.innerHTML = lines + nodes;
-  }
-
-  function renderResult(data) {
-    resultsSection.hidden = false;
-    document.getElementById("analysisMetaLine").textContent =
-      `Analysis ID: ${data.analysis_id} | Input: ${data.input_type} | UTC: ${data.created_at_utc}`;
-
-    document.getElementById("downloadPdfBtn").href = `/api/v1/reports/${encodeURIComponent(data.analysis_id)}/pdf`;
-    document.getElementById("downloadHtmlBtn").href = `/api/v1/reports/${encodeURIComponent(data.analysis_id)}/html`;
-    document.getElementById("downloadJsonBtn").href = `/api/v1/reports/${encodeURIComponent(data.analysis_id)}/json`;
-
-    const badge = document.getElementById("tierBadge");
-    let tierDisplay = "INDICATORS ONLY (NO MODEL)";
-    if (data.prediction) {
-      const tier = data.prediction.indicator_tier;
-      tierDisplay = tier.replaceAll("_", " ").toUpperCase();
-      badge.textContent = tierDisplay;
-      badge.className = `tier-badge tier-${tier}`;
-      document.getElementById("resultScore").textContent = fmtNum(data.prediction.screening_score, 3);
-      setRadialGauge(
-        "confGaugeCircle",
-        "confGaugeValue",
-        data.prediction.indicator_tier === "insufficient_quality" ? 0 : data.prediction.confidence,
-      );
-    } else {
-      badge.textContent = data.model_loaded ? "NOT COMPUTED" : tierDisplay;
-      badge.className = "tier-badge";
-      document.getElementById("resultScore").textContent = "Not Computed";
-      setRadialGauge("confGaugeCircle", "confGaugeValue", null, "N/A");
-    }
-
-    document.getElementById("resultModelStatus").textContent = data.model_loaded
-      ? `Loaded (${data.model_version || "v1"})`
-      : "No Model Loaded";
-    document.getElementById("modelStatusMsg").textContent = data.model_status_message;
-
-    let coverageRatio = null;
-    if (data.qa_report) {
-      const qa = data.qa_report;
-      coverageRatio = qa.subject_coverage_ratio;
-      document.getElementById("qaStatusText").textContent = `${qa.status.toUpperCase()} (passed=${qa.passed})`;
-      document.getElementById("covFacePose").textContent =
-        `${fmtNum(qa.face_coverage_ratio, 2)} / ${fmtNum(qa.pose_coverage_ratio, 2)}`;
-    } else if (data.behavioral_features) {
-      coverageRatio = data.behavioral_features.valid_frame_ratio;
-      document.getElementById("qaStatusText").textContent = "Skeleton JSON (In-Memory)";
-      document.getElementById("covFacePose").textContent =
-        `${data.modality_availability.face_landmarks_available ? "Face Yes" : "Face No"} / ${data.modality_availability.pose_landmarks_available ? "Pose Yes" : "Pose No"}`;
-    }
-    setRadialGauge("qaGaugeCircle", "qaGaugeValue", coverageRatio);
-
-    const missing = data.modality_availability.missing_modalities || [];
-    document.getElementById("missingModsText").textContent = missing.length ? missing.join(", ") : "None";
-    document.getElementById("privacyText").textContent =
-      data.privacy && data.privacy.raw_media_deleted && !data.privacy.persistent_media_stored
-        ? "Verified (Zero Retention)"
-        : "Check Audit";
-
-    const explDiv = document.getElementById("explanationContent");
-    explDiv.innerHTML = "";
-    if (data.explanation) {
-      const ex = data.explanation;
-      const p = document.createElement("p");
-      p.textContent = ex.narrative_summary;
-      explDiv.appendChild(p);
-      const factors = [...(ex.top_positive_factors || []), ...(ex.top_negative_factors || [])];
-      const maxAbs = Math.max(0.01, ...factors.map((f) => Math.abs(f.shap_value)));
-      factors.forEach((f) => {
-        const row = document.createElement("div");
-        row.className = "bar-row";
-        const pct = Math.min(100, Math.round((Math.abs(f.shap_value) / maxAbs) * 100));
-        row.innerHTML = `
-          <span>${esc(prettyKey(f.feature_name))}</span>
-          <div class="bar-track"><div class="${f.shap_value >= 0 ? "bar-fill-pos" : "bar-fill-neg"}" style="width:${pct}%"></div></div>
-          <span>${f.shap_value >= 0 ? "+" : ""}${f.shap_value.toFixed(4)}</span>`;
-        explDiv.appendChild(row);
-      });
-    } else if (data.sequence_attribution) {
-      const sa = data.sequence_attribution;
-      const p = document.createElement("p");
-      p.textContent = `Sequence model '${sa.model_name}' | Sanity check: ${sa.sanity_check_passed ? "PASSED" : "FAILED"}`;
-      explDiv.appendChild(p);
-      const entries = Object.entries(sa.top_joints || {});
-      const maxSal = Math.max(0.01, ...entries.map(([, v]) => v));
-      entries.forEach(([joint, val]) => {
-        const row = document.createElement("div");
-        row.className = "bar-row";
-        const pct = Math.min(100, Math.round((val / maxSal) * 100));
-        row.innerHTML = `
-          <span>${esc(prettyKey(joint))}</span>
-          <div class="bar-track"><div class="bar-fill-sal" style="width:${pct}%"></div></div>
-          <span>${val.toFixed(4)}</span>`;
-        explDiv.appendChild(row);
-      });
-    } else {
-      explDiv.innerHTML = "<p class='muted'>No model explanation generated (no model loaded or input gated as insufficient_quality).</p>";
-    }
-
-    renderUpperBodySvg(data);
-
-    const domGrid = document.getElementById("domainsGrid");
-    domGrid.innerHTML = "";
-    if (data.behavioral_features) {
-      const bf = data.behavioral_features;
-      document.getElementById("featureSummaryLine").textContent =
-        `Frames Analyzed: ${bf.num_frames_analyzed} | Valid Frame Ratio: ${fmtNum(bf.valid_frame_ratio, 2)} | Missing Feature Ratio: ${fmtNum(bf.missing_feature_ratio, 2)}`;
-
-      const domainSpecs = [
-        ["Gaze & Head Orientation", bf.gaze_head, !data.modality_availability.face_landmarks_available, false],
-        ["Repetitive Movement", bf.motor_repetitive, !data.modality_availability.pose_landmarks_available, false],
-        ["Posture & Gestures", bf.posture_gesture, !data.modality_availability.pose_landmarks_available, false],
-        ["Response to Name (Conditional)", bf.response_to_name, !data.modality_availability.audio_cues_available, false],
-        ["Facial Affect", bf.facial_affect, !data.modality_availability.face_landmarks_available, true],
-      ];
-
-      domainSpecs.forEach(([title, map, isAbsent, isExploratory]) => {
-        const box = document.createElement("div");
-        box.className = `domain-box${isExploratory ? " domain-exploratory" : (isAbsent ? " domain-absent" : "")}`;
-        let tagHtml = "";
-        if (isExploratory) {
-          tagHtml = "<span class='tag-exploratory'>Exploratory Only</span>";
-        } else if (isAbsent) {
-          tagHtml = "<span class='tag-absent'>Absent Modality</span>";
-        }
-
-        const keys = Object.keys(map || {}).sort();
-        const maxVal = Math.max(1.0, ...keys.map((k) => Math.abs(Number(map[k]) || 0)));
-        const rowsHtml = keys.map((k) => {
-          const raw = map[k];
-          const valText = fmtNum(raw, 3);
-          const pct = raw === null || raw === undefined ? 0 : Math.min(100, Math.round((Math.abs(Number(raw)) / maxVal) * 100));
-          return `
-            <div class="meter-row">
-              <div class="meter-head">
-                <span>${esc(prettyKey(k))}</span>
-                <strong>${esc(valText)}</strong>
-              </div>
-              <div class="meter-bar"><div class="meter-fill" style="width:${pct}%"></div></div>
-            </div>`;
-        }).join("");
-
-        box.innerHTML = `<h4><span>${esc(title)}</span>${tagHtml}</h4>${rowsHtml}`;
-        domGrid.appendChild(box);
-      });
-    } else {
-      document.getElementById("featureSummaryLine").textContent = "Behavioral indicators unavailable.";
-    }
-
-    const warnList = document.getElementById("warningsList");
-    warnList.innerHTML = "";
-    const merged = [...(data.warnings || []), ...((data.prediction && data.prediction.ood_warnings) || [])];
-    const uniqueWarnings = [...new Set(merged)];
-    if (uniqueWarnings.length === 0) {
-      warnList.innerHTML = "<li class='muted'>No pipeline warnings raised.</li>";
-    } else {
-      uniqueWarnings.forEach((w) => {
-        const li = document.createElement("li");
-        li.textContent = w;
-        warnList.appendChild(li);
-      });
-    }
-
-    appendAuditEntry({
-      analysis_id: data.analysis_id,
-      input_type: data.input_type,
-      tier: tierDisplay,
-      created_at_utc: data.created_at_utc,
-      raw_media_deleted: Boolean(data.privacy && data.privacy.raw_media_deleted),
-    });
-
-    if (typeof resultsSection.scrollIntoView === "function") {
-      resultsSection.scrollIntoView({ behavior: "smooth" });
-    }
-  }
-
-  videoForm.addEventListener("submit", async (e) => {
+  document.getElementById("skeletonUploadForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    clearError();
-    const file = videoInput.files && videoInput.files[0];
-    if (!file) {
-      showError("Please choose a local video file first.");
-      return;
-    }
-    const btn = document.getElementById("analyzeVideoBtn");
-    const loading = document.getElementById("videoLoading");
-    btn.disabled = true;
-    loading.hidden = false;
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const cuesRaw = document.getElementById("audioCuesInput").value.trim();
-      if (cuesRaw) formData.append("audio_cues_json", cuesRaw);
-
-      const resp = await fetch("/api/v1/analyze/video", { method: "POST", body: formData });
-      const body = await resp.json();
-      if (!resp.ok) {
-        showError(body.detail || "Video analysis request failed.");
-        return;
-      }
-      renderResult(body);
-    } catch (err) {
-      showError(`Network or processing error: ${err.message}`);
-    } finally {
-      btn.disabled = false;
-      loading.hidden = true;
-    }
-  });
-
-  skeletonForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    clearError();
-    const raw = document.getElementById("skeletonJsonInput").value.trim();
+    hideBanner(videoUploadFeedback);
+    const raw = document.getElementById("skeletonJsonField").value.trim();
     if (!raw) {
-      showError("Please provide or load a skeleton JSON payload.");
+      showBanner(videoUploadFeedback, "Paste or import a skeleton JSON payload first.");
       return;
     }
     let parsed;
     try {
       parsed = JSON.parse(raw);
     } catch {
-      showError("Invalid JSON syntax in skeleton payload.");
+      showBanner(videoUploadFeedback, "Invalid JSON syntax in skeleton sequence.");
       return;
     }
-    const btn = document.getElementById("analyzeSkeletonBtn");
-    const loading = document.getElementById("skeletonLoading");
+    const btn = document.getElementById("runSkeletonBtn");
     btn.disabled = true;
-    loading.hidden = false;
     try {
-      const resp = await fetch("/api/v1/analyze/skeleton", {
+      const result = await apiJson("/api/v1/analyze/skeleton", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed),
       });
-      const body = await resp.json();
-      if (!resp.ok) {
-        showError(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail));
-        return;
-      }
-      renderResult(body);
+      renderAnalysisResult(result);
+      navigateTo("resultsView");
     } catch (err) {
-      showError(`Network or processing error: ${err.message}`);
+      showBanner(videoUploadFeedback, `Skeleton analysis failed: ${err.message}`);
     } finally {
       btn.disabled = false;
-      loading.hidden = true;
     }
   });
 
-  // Boot UI state
-  applyProfileToUI(loadProfile());
-  renderAuditLog();
-  refreshHealth();
+  // ---------------- RESULTS RENDERING ----------------
+
+  function renderMeters(mapping, descriptions = {}) {
+    const keys = Object.keys(mapping || {}).sort();
+    if (!keys.length) return "<p class='muted small'>No measurements extracted.</p>";
+    const maxAbs = Math.max(1.0, ...keys.map((k) => Math.abs(Number(mapping[k]) || 0)));
+    return keys.map((k) => {
+      const val = mapping[k];
+      const pct = val === null || val === undefined
+        ? 0
+        : Math.min(100, Math.round((Math.abs(Number(val)) / maxAbs) * 100));
+      const hint = descriptions[k] ? `<div class="muted small">${esc(descriptions[k])}</div>` : "";
+      return `
+        <div class="meter-row">
+          <div class="meter-head">
+            <span>${esc(prettyName(k))}</span>
+            <strong>${esc(fmtNum(val, 3))}</strong>
+          </div>
+          <div class="meter-bar"><div class="meter-fill" style="width:${pct}%"></div></div>
+          ${hint}
+        </div>`;
+    }).join("");
+  }
+
+  function renderResultSkeletonSvg(result) {
+    const svg = document.getElementById("resSkeletonSvg");
+    const caption = document.getElementById("resSkeletonCaption");
+    const coords = {
+      head: [110, 30], left_shoulder: [152, 66], right_shoulder: [68, 66],
+      left_elbow: [170, 108], right_elbow: [50, 108],
+      left_wrist: [184, 150], right_wrist: [36, 150],
+      left_hip: [136, 166], right_hip: [84, 166],
+    };
+    const edges = [
+      ["head", "left_shoulder"], ["head", "right_shoulder"], ["left_shoulder", "right_shoulder"],
+      ["left_shoulder", "left_elbow"], ["left_elbow", "left_wrist"],
+      ["right_shoulder", "right_elbow"], ["right_elbow", "right_wrist"],
+      ["left_shoulder", "left_hip"], ["right_shoulder", "right_hip"], ["left_hip", "right_hip"],
+    ];
+    const poseOk = result.modality_availability.pose_landmarks_available;
+    const sal = result.sequence_attribution && result.sequence_attribution.top_joints;
+    caption.textContent = sal
+      ? "Node size reflects sequence joint saliency."
+      : (poseOk ? "Upper-body skeleton coverage active." : "Pose landmarks unavailable.");
+
+    const lines = edges.map(([u, v]) => {
+      const [x1, y1] = coords[u];
+      const [x2, y2] = coords[v];
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${poseOk ? "#8FAF9D" : "#D4E0DA"}" stroke-width="3" stroke-linecap="round"/>`;
+    }).join("");
+    const maxS = sal ? Math.max(0.05, ...Object.values(sal)) : 1.0;
+    const dots = Object.entries(coords).map(([name, [cx, cy]]) => {
+      let r = 6.5;
+      let fill = poseOk ? "#164E56" : "#C6D4CE";
+      if (sal && name in sal) {
+        const w = Number(sal[name]);
+        r = 5.5 + (w / maxS) * 7.5;
+        fill = w > 0 ? "#164E56" : "#8FAF9D";
+      }
+      return `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${fill}" stroke="#FFFFFF" stroke-width="2"><title>${esc(name)}</title></circle>`;
+    }).join("");
+    svg.innerHTML = lines + dots;
+  }
+
+  function renderAnalysisResult(data) {
+    currentResult = data;
+    document.getElementById("noResultPlaceholder").hidden = true;
+    document.getElementById("resultsDashboardContent").hidden = false;
+
+    const aid = encodeURIComponent(data.analysis_id);
+    document.getElementById("resDownloadPdfBtn").href = `/api/v1/reports/${aid}/pdf`;
+    document.getElementById("resDownloadHtmlBtn").href = `/api/v1/reports/${aid}/html`;
+    document.getElementById("resDownloadJsonBtn").href = `/api/v1/reports/${aid}/json`;
+
+    document.getElementById("resOverviewLine").textContent =
+      `Analysis ID: ${data.analysis_id} | Source: ${data.source_filename || data.input_type} | Date: ${data.created_at_utc}`;
+
+    // A. Overview Table
+    const vm = data.video_metadata;
+    const qa = data.qa_report;
+    const ovRows = [
+      ["Analysis ID", data.analysis_id],
+      ["Input Type", data.input_type],
+      ["Source Filename", data.source_filename || "N/A"],
+      ["Processing Status", qa ? `${qa.status.toUpperCase()} (passed=${qa.passed})` : "In-Memory Skeleton Sequence"],
+      ["Video Specs", vm ? `${vm.width}x${vm.height} @ ${vm.fps.toFixed(1)} FPS, ${vm.duration_sec.toFixed(1)}s` : "N/A (Skeleton JSON)"],
+      ["Brightness / Blur", qa ? `${fmtNum(qa.brightness_mean, 1)} / ${fmtNum(qa.blur_score, 1)}` : "N/A"],
+      ["Coverage (Subj / Face / Pose)", qa ? `${qa.subject_coverage_ratio.toFixed(2)} / ${qa.face_coverage_ratio.toFixed(2)} / ${qa.pose_coverage_ratio.toFixed(2)}` : `${data.modality_availability.face_landmarks_available ? "Face Yes" : "Face No"} / ${data.modality_availability.pose_landmarks_available ? "Pose Yes" : "Pose No"}`],
+      ["Raw Media Deleted", data.privacy.raw_media_deleted ? "Verified (Zero Retention)" : "Check Audit"],
+    ];
+    document.getElementById("resOverviewTable").innerHTML = ovRows
+      .map(([k, v]) => `<div class="kv-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`)
+      .join("");
+
+    // Stages telemetry
+    const stagesEl = document.getElementById("resStagesList");
+    stagesEl.innerHTML = (data.processing_stages || []).length
+      ? data.processing_stages.map((s) => `
+          <div class="telemetry-row">
+            <div><strong>${esc(s.label)}</strong><div class="muted">${esc(s.detail || "")}</div></div>
+            <span>${esc(s.status.toUpperCase())} (${s.duration_ms.toFixed(1)} ms)</span>
+          </div>
+        `).join("")
+      : "<p class='muted small'>Stage timings not recorded.</p>";
+
+    // Explainable AI & ML Analysis
+    const mlBadge = document.getElementById("resMlStatusBadge");
+    const mlMsg = document.getElementById("resMlHonestStatus");
+    const mlScoreRow = document.getElementById("resMlScoreRow");
+    const xaiDiv = document.getElementById("resXaiContent");
+
+    mlMsg.textContent = data.model_status_message;
+    if (data.prediction) {
+      mlScoreRow.hidden = false;
+      const tier = data.prediction.indicator_tier;
+      mlBadge.textContent = tier.replaceAll("_", " ").toUpperCase();
+      mlBadge.className = `status-pill ${tier === "insufficient_quality" ? "pill-danger" : "pill-seafoam"}`;
+      document.getElementById("resTierText").textContent = tier.replaceAll("_", " ").toUpperCase();
+      document.getElementById("resScoreText").textContent = data.prediction.screening_score !== null
+        ? fmtNum(data.prediction.screening_score, 3)
+        : "Not Computed";
+      document.getElementById("resConfText").textContent = fmtNum(data.prediction.confidence, 3);
+      document.getElementById("resCalibratedText").textContent = data.prediction.is_calibrated ? "Yes" : "No";
+    } else {
+      mlScoreRow.hidden = true;
+      mlBadge.textContent = data.model_loaded ? "SCORING SKIPPED" : "INDICATORS ONLY (NO MODEL BUNDLE)";
+      mlBadge.className = "status-pill pill-warn";
+    }
+
+    const bf = data.behavioral_features;
+    const extractedCount = bf
+      ? Object.values({ ...bf.gaze_head, ...bf.motor_repetitive, ...bf.posture_gesture, ...bf.response_to_name }).filter((v) => v !== null).length
+      : 0;
+
+    if (data.explanation) {
+      const ex = data.explanation;
+      const factors = [...(ex.top_positive_factors || []), ...(ex.top_negative_factors || [])];
+      const maxAbs = Math.max(0.01, ...factors.map((f) => Math.abs(f.shap_value)));
+      xaiDiv.innerHTML = `
+        <p><strong>SHAP Narrative:</strong> ${esc(ex.narrative_summary)}</p>
+        <p class="muted small">Extracted finite non-exploratory indicators: ${extractedCount} | SHAP additivity delta: ${ex.shap_sum_check_delta.toFixed(6)}</p>
+        ${factors.map((f) => {
+          const pct = Math.min(100, Math.round((Math.abs(f.shap_value) / maxAbs) * 100));
+          return `
+            <div class="bar-row">
+              <span>${esc(prettyName(f.feature_name))}</span>
+              <div class="bar-track"><div class="${f.shap_value >= 0 ? "bar-pos" : "bar-neg"}" style="width:${pct}%"></div></div>
+              <strong>${f.shap_value >= 0 ? "+" : ""}${f.shap_value.toFixed(4)}</strong>
+            </div>`;
+        }).join("")}
+      `;
+    } else if (data.sequence_attribution) {
+      const sa = data.sequence_attribution;
+      const entries = Object.entries(sa.top_joints || {});
+      const maxSal = Math.max(0.01, ...entries.map(([, v]) => v));
+      xaiDiv.innerHTML = `
+        <p><strong>Sequence Saliency ('${esc(sa.model_name)}'):</strong> Sanity check ${sa.sanity_check_passed ? "PASSED" : "FAILED"} (${esc(sa.sanity_check_details)})</p>
+        ${entries.map(([j, v]) => {
+          const pct = Math.min(100, Math.round((v / maxSal) * 100));
+          return `
+            <div class="bar-row">
+              <span>${esc(prettyName(j))}</span>
+              <div class="bar-track"><div class="bar-pos" style="width:${pct}%"></div></div>
+              <strong>${v.toFixed(4)}</strong>
+            </div>`;
+        }).join("")}
+      `;
+    } else {
+      xaiDiv.innerHTML = `
+        <p class="small">
+          <strong>Traceability Summary:</strong> ${extractedCount} behavioral indicator measurements were extracted across
+          <code>gaze_head</code>, <code>motor_repetitive</code>, <code>posture_gesture</code>, and conditional <code>response_to_name</code>.
+          ${data.model_loaded
+            ? "Model inference was withheld by quality/missingness gating (no synthetic probability fabricated)."
+            : "No trained clinical screening classifier bundle is loaded under <code>artifacts/models/latest/</code>, so SHAP feature attributions and autism screening probabilities are intentionally withheld rather than fabricated."}
+        </p>
+      `;
+    }
+
+    // Domain breakdowns
+    if (bf) {
+      document.getElementById("resGazeContent").innerHTML = renderMeters(bf.gaze_head, {
+        gaze_cone_ratio: "Fraction of valid frames with gaze inside front camera cone.",
+        gaze_shift_rate_hz: "Frequency of gaze-state shifts per second.",
+      });
+
+      const headSubset = {
+        head_yaw_mean_abs_deg: bf.gaze_head.head_yaw_mean_abs_deg ?? null,
+        head_yaw_std_deg: bf.gaze_head.head_yaw_std_deg ?? null,
+        head_pitch_mean_abs_deg: bf.gaze_head.head_pitch_mean_abs_deg ?? null,
+        head_sway_rms: bf.posture_gesture.head_sway_rms ?? null,
+        valid_frame_ratio: bf.valid_frame_ratio,
+      };
+      document.getElementById("resHeadBodyContent").innerHTML = renderMeters(headSubset);
+
+      document.getElementById("resRepetitiveContent").innerHTML = renderMeters(bf.motor_repetitive);
+      document.getElementById("resGestureContent").innerHTML = renderMeters({
+        pointing_count: bf.posture_gesture.pointing_count ?? null,
+        pointing_duration_ratio: bf.posture_gesture.pointing_duration_ratio ?? null,
+        waving_count: bf.posture_gesture.waving_count ?? null,
+        showing_count: bf.posture_gesture.showing_count ?? null,
+        gesture_rate_per_min: bf.posture_gesture.gesture_rate_per_min ?? null,
+        total_gesture_count: bf.posture_gesture.total_gesture_count ?? null,
+      });
+
+      const hasAudio = data.modality_availability.audio_cues_available;
+      document.getElementById("resRtnAffectContent").innerHTML = `
+        <p class="small"><strong>Response to Name:</strong> ${
+          hasAudio
+            ? "Evaluated using supplied audio name-call timestamps."
+            : "Audio name-call onset cues were not present in this upload; orienting latency remains unmeasured."
+        }</p>
+        ${hasAudio ? renderMeters(bf.response_to_name) : ""}
+        <div class="mt-14">
+          <span class="badge-teal">Exploratory Facial Affect — Excluded From ML Risk Scoring</span>
+          ${renderMeters(bf.facial_affect)}
+        </div>
+      `;
+    } else {
+      const emptyMsg = "<p class='muted small'>Behavioral indicators unavailable because quality or decoding failed.</p>";
+      document.getElementById("resGazeContent").innerHTML = emptyMsg;
+      document.getElementById("resHeadBodyContent").innerHTML = emptyMsg;
+      document.getElementById("resRepetitiveContent").innerHTML = emptyMsg;
+      document.getElementById("resGestureContent").innerHTML = emptyMsg;
+      document.getElementById("resRtnAffectContent").innerHTML = emptyMsg;
+    }
+
+    renderResultSkeletonSvg(data);
+
+    const warnList = document.getElementById("resWarningsList");
+    const combinedWarn = [...(data.warnings || []), ...((data.prediction && data.prediction.ood_warnings) || [])];
+    const uniqueWarn = [...new Set(combinedWarn)];
+    warnList.innerHTML = uniqueWarn.length
+      ? uniqueWarn.map((w) => `<li>${esc(w)}</li>`).join("")
+      : "<li class='muted'>No pipeline warnings raised.</li>";
+  }
+
+  async function openReportById(analysisId) {
+    try {
+      const data = await apiJson(`/api/v1/reports/${encodeURIComponent(analysisId)}`);
+      renderAnalysisResult(data);
+      navigateTo("resultsView");
+    } catch (err) {
+      alert(`Could not load report: ${err.message}`);
+    }
+  }
+
+  // ---------------- RESEARCH DATASETS & PREVIOUS REPORTS ----------------
+
+  async function loadDatasets() {
+    const grid = document.getElementById("datasetsCardsGrid");
+    try {
+      const datasets = await apiJson("/api/v1/datasets");
+      grid.innerHTML = datasets.map((d) => {
+        const badgeText = d.integration_status === "integrated"
+          ? "Local Data Integrated"
+          : (d.integration_status === "partial_metadata_only" ? "Annotations Locally" : "Not Present Locally");
+        const pillClass = d.available_on_disk ? "pill-seafoam" : "pill-warn";
+        return `
+          <article class="card dataset-card">
+            <div class="dataset-card-head">
+              <h3>${esc(d.display_name)}</h3>
+              <span class="status-pill ${pillClass}">${esc(badgeText)}</span>
+            </div>
+            <p class="small"><strong>Purpose:</strong> ${esc(d.purpose)}</p>
+            <p class="small"><strong>Behavioral Info:</strong> ${esc(d.modalities)}</p>
+            <p class="small"><strong>Annotations / Labels:</strong> ${esc(d.annotations_scope)}</p>
+            <p class="small"><strong>Research Scope:</strong> ${esc(d.cohort_scope)}</p>
+            <p class="small muted"><strong>Known Limits:</strong> ${esc((d.known_limitations || []).join(" "))}</p>
+          </article>
+        `;
+      }).join("");
+    } catch (err) {
+      grid.innerHTML = `<div class="card"><p class="muted">${esc(err.message)}</p></div>`;
+    }
+  }
+
+  async function loadPreviousReports() {
+    const wrap = document.getElementById("reportsTableWrap");
+    try {
+      const items = await apiJson("/api/v1/reports");
+      if (!items.length) {
+        wrap.innerHTML = "<p class='muted'>No previous analyses saved under this account yet.</p>";
+        return;
+      }
+      wrap.innerHTML = `
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Analysis ID</th>
+              <th>Source</th>
+              <th>Date (UTC)</th>
+              <th>QA Status</th>
+              <th>Tier / ML</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((r) => `
+              <tr>
+                <td><code>${esc(r.analysis_id)}</code></td>
+                <td>${esc(r.source_filename || r.input_type)}</td>
+                <td>${esc(r.created_at_utc.slice(0, 19).replace("T", " "))}</td>
+                <td>${esc(r.qa_status)}</td>
+                <td>${esc(r.indicator_tier)}</td>
+                <td>
+                  <button type="button" class="btn-secondary btn-sm view-rep-btn" data-id="${esc(r.analysis_id)}">View</button>
+                  <a class="btn-secondary btn-sm" href="/api/v1/reports/${encodeURIComponent(r.analysis_id)}/pdf" download>PDF</a>
+                  <button type="button" class="btn-danger-outline btn-sm del-rep-btn" data-id="${esc(r.analysis_id)}">Delete</button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+      wrap.querySelectorAll(".view-rep-btn").forEach((b) => {
+        b.addEventListener("click", () => openReportById(b.dataset.id));
+      });
+      wrap.querySelectorAll(".del-rep-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await apiJson(`/api/v1/reports/${encodeURIComponent(b.dataset.id)}`, { method: "DELETE" });
+          await loadPreviousReports();
+          await loadDashboard();
+        });
+      });
+    } catch (err) {
+      wrap.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+    }
+  }
+
+  document.getElementById("refreshReportsBtn").addEventListener("click", loadPreviousReports);
+
+  // ---------------- SETTINGS ----------------
+
+  document.getElementById("settingsForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fb = document.getElementById("settingsFeedback");
+    hideBanner(fb);
+    try {
+      const updated = await apiJson("/api/v1/auth/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: document.getElementById("setFullName").value.trim(),
+          preferred_export: document.getElementById("setPreferredExport").value,
+        }),
+      });
+      currentUser = updated;
+      document.getElementById("userInitialsBadge").textContent = initialsFromName(updated.full_name);
+      document.getElementById("userNameText").textContent = updated.full_name;
+      showBanner(fb, "Settings saved.", false);
+    } catch (err) {
+      showBanner(fb, err.message);
+    }
+  });
+
+  document.getElementById("clearHistoryBtn").addEventListener("click", async () => {
+    const fb = document.getElementById("settingsFeedback");
+    try {
+      const res = await apiJson("/api/v1/reports", { method: "DELETE" });
+      showBanner(fb, `Removed ${res.deleted_count} saved report(s) from your account.`, false);
+      loadDashboard();
+    } catch (err) {
+      showBanner(fb, err.message);
+    }
+  });
+
+  // ---------------- BOOTSTRAP ----------------
+
+  async function init() {
+    setAuthMode("signin");
+    try {
+      const user = await apiJson("/api/v1/auth/me");
+      await enterAuthenticatedApp(user);
+    } catch {
+      appShell.hidden = true;
+      authPage.hidden = false;
+    }
+  }
+
+  init();
 })();

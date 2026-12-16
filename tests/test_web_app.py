@@ -196,25 +196,32 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
         app_config=cfg,
         auto_load_bundle=False,
         backend_factory=lambda: _SyntheticLandmarkBackend(face_present=True),
+        db_path=tmp_path / "test_state.sqlite3",
     )
     client = TestClient(create_app(service=svc))
 
     idx_resp = client.get("/")
     assert idx_resp.status_code == 200
-    assert "not" in idx_resp.text.lower() and "diagnosis" in idx_resp.text.lower()
-    # Verify multi-view structure (Entry Gate, Workbench, Visual Analytics, Profile & Privacy)
+    assert "not a medical or clinical" in idx_resp.text.lower()
+    # Verify complete 8-page flow + login eye toggle + non-diagnostic disclaimers
     for marker in (
-        "entryGateView",
-        "signInForm",
-        "guestDemoBtn",
-        "workspaceShell",
-        "workbenchView",
-        "analyticsView",
-        "profileView",
-        "signOutBtn",
-        "jointDiagramSvg",
-        "sessionAuditContainer",
-        "clearLocalDataBtn",
+        "authPage",
+        "tabSignIn",
+        "tabCreateAccount",
+        "togglePasswordBtn",
+        "demoAuthBtn",
+        "appShell",
+        "dashboardView",
+        "videoAnalysisView",
+        "resultsView",
+        "howItWorksView",
+        "researchView",
+        "reportsView",
+        "aboutView",
+        "settingsView",
+        "logoutBtn",
+        "quickQaBtn",
+        "startAnalysisBtn",
     ):
         assert marker in idx_resp.text
 
@@ -222,28 +229,29 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     assert fav_resp.status_code == 200
     assert "image/svg+xml" in fav_resp.headers["content-type"]
     assert "<svg" in fav_resp.text
-    assert "#2B124C" in fav_resp.text
-    assert "#FBE4D8" in fav_resp.text
+    assert "#164E56" in fav_resp.text
+    assert "#F7F7F0" in fav_resp.text
 
     css_resp = client.get("/static/styles.css")
     assert css_resp.status_code == 200
     for token in (
-        "--bg-blush: #FBE4D8",
-        "--surface-rose: #DFB6B2",
-        "--accent-mauve: #854F6C",
-        "--accent-plum: #522B5B",
-        "--accent-eggplant: #2B124C",
-        "--ink-obsidian: #190019",
+        "--primary: #164E56",
+        "--secondary: #8FAF9D",
+        "--bg: #F7F7F0",
+        "--card: #FFFFFF",
+        "--accent: #DCEBE4",
+        "--text: #263238",
     ):
         assert token in css_resp.text
 
     js_resp = client.get("/static/app.js")
     assert js_resp.status_code == 200
-    assert "STORAGE_PROFILE_KEY" in js_resp.text
-    assert "renderUpperBodySvg" in js_resp.text
-    assert "renderAuditLog" in js_resp.text
-    assert "#522B5B" in js_resp.text
-    assert "#FBE4D8" in js_resp.text
+    assert "/api/v1/auth/register" in js_resp.text
+    assert "/api/v1/auth/login" in js_resp.text
+    assert "/api/v1/analyze/video/quality-check" in js_resp.text
+    assert "renderAnalysisResult" in js_resp.text
+    assert "#164E56" in js_resp.text
+    assert "#8FAF9D" in js_resp.text
 
     health = client.get("/api/v1/health").json()
     assert health["status"] == "ok"
@@ -294,6 +302,7 @@ def test_dark_video_qa_gating_missing_modality_and_pdf_download(tmp_path: Path) 
         model_bundle=bundle,
         auto_load_bundle=False,
         backend_factory=lambda: _SyntheticLandmarkBackend(face_present=True),
+        db_path=tmp_path / "test_state.sqlite3",
     )
     client = TestClient(create_app(service=svc))
 
@@ -389,3 +398,127 @@ def test_purge_expired_temp_files(tmp_path: Path) -> None:
     assert removed == 1
     assert not stale_dir.exists()
     assert fresh_dir.exists()
+
+
+def test_auth_scrypt_dashboard_qa_and_report_isolation(tmp_path: Path) -> None:
+    import sqlite3
+
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "ephemeral_tmp"
+    cfg.video.min_duration_sec = 1.0
+    db_file = tmp_path / "auth_state.sqlite3"
+
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        backend_factory=lambda: _SyntheticLandmarkBackend(face_present=True),
+        db_path=db_file,
+    )
+    app = create_app(service=svc)
+
+    # Unauthenticated calls to protected endpoints must return 401
+    anon_client = TestClient(app)
+    assert anon_client.get("/api/v1/auth/me").status_code == 401
+    assert anon_client.get("/api/v1/dashboard").status_code == 401
+    assert anon_client.get("/api/v1/reports").status_code == 401
+
+    # Register User A and confirm password is scrypt-hashed in SQLite (never plaintext)
+    client_a = TestClient(app)
+    reg_a = client_a.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Dr. Ananya Rao",
+            "email": "ananya@example.org",
+            "password": "StrongPass123!",
+        },
+    )
+    assert reg_a.status_code == 200
+    assert reg_a.json()["auth_mode"] == "local_scrypt_session"
+    assert reg_a.json()["is_demo"] is False
+
+    # Duplicate email returns 409; wrong password returns 401
+    dup = client_a.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Dup", "email": "ananya@example.org", "password": "OtherPass123!"},
+    )
+    assert dup.status_code == 409
+    bad_login = anon_client.post(
+        "/api/v1/auth/login",
+        json={"email": "ananya@example.org", "password": "WrongPassword"},
+    )
+    assert bad_login.status_code == 401
+
+    conn = sqlite3.connect(str(db_file))
+    pw_hash = conn.execute(
+        "SELECT password_hash FROM users WHERE email = ?", ("ananya@example.org",)
+    ).fetchone()[0]
+    conn.close()
+    assert pw_hash.startswith("scrypt$")
+    assert "StrongPass123!" not in pw_hash
+
+    # Dashboard & live Dataset inventory
+    dash = client_a.get("/api/v1/dashboard")
+    assert dash.status_code == 200
+    assert dash.json()["total_analyses"] == 0
+    datasets = client_a.get("/api/v1/datasets")
+    assert datasets.status_code == 200
+    assert {d["source"] for d in datasets.json()} == {
+        "MMASD", "DREAM", "ChildPlay_Gaze", "SSBD", "MMDB_RTN"
+    }
+
+    # Pre-flight quality check passes bright clip, fails dark clip, leaves temp_dir empty
+    bright_vid = _write_synthetic_video(tmp_path / "bright.mp4", num_frames=24, fps=15.0, dark=False)
+    dark_vid = _write_synthetic_video(tmp_path / "dark.mp4", num_frames=24, fps=15.0, dark=True)
+    with bright_vid.open("rb") as fh:
+        qa_ok = client_a.post("/api/v1/analyze/video/quality-check", files={"file": ("b.mp4", fh, "video/mp4")})
+    assert qa_ok.status_code == 200 and qa_ok.json()["passed"] is True
+    with dark_vid.open("rb") as fh:
+        qa_bad = client_a.post("/api/v1/analyze/video/quality-check", files={"file": ("d.mp4", fh, "video/mp4")})
+    assert qa_bad.status_code == 200 and qa_bad.json()["passed"] is False
+    assert list(cfg.app.temp_dir.iterdir()) == []
+
+    # User A uploads video -> saved in SQLite under User A, stages recorded, PDF works
+    with bright_vid.open("rb") as fh:
+        run_a = client_a.post(
+            "/api/v1/analyze/video",
+            files={"file": ("child_clip.mp4", fh, "video/mp4")},
+        )
+    assert run_a.status_code == 200
+    res_a = run_a.json()
+    aid = res_a["analysis_id"]
+    assert res_a["source_filename"] == "child_clip.mp4"
+    assert len(res_a["processing_stages"]) >= 5
+    assert list(cfg.app.temp_dir.iterdir()) == []
+
+    hist_a = client_a.get("/api/v1/reports")
+    assert hist_a.status_code == 200
+    assert len(hist_a.json()) == 1 and hist_a.json()[0]["analysis_id"] == aid
+    assert client_a.get(f"/api/v1/reports/{aid}/pdf").status_code == 200
+
+    # User isolation: anonymous (401) and User B (403) cannot access User A's saved report
+    assert anon_client.get(f"/api/v1/reports/{aid}/pdf").status_code == 401
+    client_b = TestClient(app)
+    assert (
+        client_b.post(
+            "/api/v1/auth/register",
+            json={"full_name": "User B", "email": "b@example.org", "password": "PasswordB99!"},
+        ).status_code
+        == 200
+    )
+    assert client_b.get(f"/api/v1/reports/{aid}").status_code == 403
+    assert client_b.get(f"/api/v1/reports/{aid}/pdf").status_code == 403
+
+    # Update profile + Demo mode + Logout check
+    upd = client_a.patch(
+        "/api/v1/auth/profile",
+        json={"full_name": "Dr. A. Rao", "preferred_export": "html"},
+    )
+    assert upd.status_code == 200 and upd.json()["preferred_export"] == "html"
+    assert client_a.post("/api/v1/auth/logout").status_code == 200
+    assert client_a.get("/api/v1/auth/me").status_code == 401
+
+    demo_client = TestClient(app)
+    demo_res = demo_client.post("/api/v1/auth/demo")
+    assert demo_res.status_code == 200
+    assert demo_res.json()["is_demo"] is True
+    assert demo_res.json()["auth_mode"] == "demo_session"
