@@ -22,7 +22,7 @@ htmlcov/
 .mypy_cache/
 
 # Datasets (sensitive / restricted access)
-data/
+/data/
 !data/.gitkeep
 
 # Uploaded user videos, temporary files, and generated reports
@@ -58,5 +58,5 @@ secrets/
 .DS_Store
 Thumbs.db
 
-data/
+/data/
 
