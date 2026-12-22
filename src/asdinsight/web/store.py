@@ -84,12 +84,14 @@ class LocalStateStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._closed = False
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
 
     def _init_schema(self) -> None:
         with self._lock:
+            self._conn.execute("PRAGMA foreign_keys = ON;")
             self._conn.executescript(
                 """
                 PRAGMA foreign_keys = ON;
@@ -130,7 +132,45 @@ class LocalStateStore:
 
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            if not self._closed:
+                self._conn.close()
+                self._closed = True
+
+    def cleanup_expired_sessions_and_demo_users(
+        self,
+        *,
+        demo_ttl_hours: int = 24,
+    ) -> dict[str, int]:
+        """Delete expired sessions and stale demo accounts with no active sessions.
+
+        Registered accounts (is_demo = 0) are never removed by cleanup.
+        """
+        now = _utc_now()
+        now_iso = now.isoformat()
+        demo_cutoff_iso = (now - timedelta(hours=demo_ttl_hours)).isoformat()
+        with self._lock:
+            cur_sess = self._conn.execute(
+                "DELETE FROM sessions WHERE expires_at_utc < ?",
+                (now_iso,),
+            )
+            expired_sessions = int(cur_sess.rowcount or 0)
+            cur_demo = self._conn.execute(
+                """
+                DELETE FROM users
+                WHERE is_demo = 1
+                  AND created_at_utc < ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM sessions s WHERE s.user_id = users.user_id
+                  )
+                """,
+                (demo_cutoff_iso,),
+            )
+            stale_demos = int(cur_demo.rowcount or 0)
+            self._conn.commit()
+        return {
+            "expired_sessions_deleted": expired_sessions,
+            "stale_demo_users_deleted": stale_demos,
+        }
 
     def register_user(
         self,

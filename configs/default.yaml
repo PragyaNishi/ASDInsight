@@ -7,7 +7,15 @@ app:
   log_level: "INFO"
   temp_dir: "tmp"
   reports_dir: "reports"
+  database_path: "data/state/asdinsight_state.sqlite3"
   temp_file_ttl_hours: 2
+  allow_public_demo_analysis: false
+  session_cookie_secure: false
+  csrf_enabled: true
+  auth_rate_limit_max_attempts: 10
+  auth_rate_limit_window_sec: 60
+  demo_user_ttl_hours: 24
+  session_cleanup_interval_sec: 300
 
 video:
   allowed_extensions:

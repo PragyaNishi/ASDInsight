@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import re
+import secrets
+import threading
+import time
+from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -13,7 +18,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from asdinsight import __version__
 from asdinsight.config import AppConfig, TrainingConfig
+from asdinsight.models.research_activity import ActivityInputValidationError
 from asdinsight.reporting.html import generate_screening_report_html
 from asdinsight.reporting.pdf import generate_screening_report_pdf
 from asdinsight.schemas import (
@@ -26,6 +33,9 @@ from asdinsight.schemas import (
     HealthResponse,
     ProfileUpdateRequest,
     ReportHistoryItem,
+    ResearchActivityPredictionRequest,
+    ResearchActivityPredictionResponse,
+    ResearchActivityStatusResponse,
     ScreeningAnalysisResult,
     SkeletonAnalysisRequest,
     UserSessionResponse,
@@ -39,7 +49,59 @@ from asdinsight.web.store import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+CSRF_COOKIE_NAME = "asdinsight_csrf"
+CSRF_HEADER_NAME = "x-csrf-token"
+_STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_CSRF_EXEMPT_PATHS = frozenset(
+    {
+        "/api/v1/auth/login",
+        "/api/v1/auth/register",
+        "/api/v1/auth/demo",
+    }
+)
+_ANALYSIS_AUTH_PATHS = frozenset(
+    {
+        "/api/v1/analyze/video/quality-check",
+        "/api/v1/analyze/video",
+        "/api/v1/analyze/skeleton",
+        "/api/v1/reports/pdf",
+        "/api/v1/research/activity/predict",
+    }
+)
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+class _AuthRateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter keyed by (client_ip, bucket)."""
+
+    def __init__(self, max_attempts: int, window_sec: int) -> None:
+        self.max_attempts = max(1, int(max_attempts))
+        self.window_sec = max(1, int(window_sec))
+        self._lock = threading.Lock()
+        self._hits: dict[tuple[str, str], deque[float]] = {}
+
+    def check_and_record(self, client_ip: str, bucket: str) -> int | None:
+        """Return Retry-After seconds if rate-limited, else record attempt and return None."""
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        key = (client_ip or "unknown", bucket)
+        with self._lock:
+            dq = self._hits.get(key)
+            if dq is None:
+                dq = deque()
+                self._hits[key] = dq
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if len(dq) >= self.max_attempts:
+                retry_after = max(1, int(self.window_sec - (now - dq[0])) + 1)
+                return retry_after
+            dq.append(now)
+            # Defensively drop stale buckets when map grows large.
+            if len(self._hits) > 2048:
+                stale_keys = [k for k, v in self._hits.items() if not v or v[-1] <= cutoff]
+                for sk in stale_keys:
+                    self._hits.pop(sk, None)
+        return None
 _FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<rect width="64" height="64" rx="14" fill="#164E56"/>'
@@ -111,13 +173,66 @@ def _require_user(request: Request, svc: ScreeningPipelineService) -> UserSessio
     return user
 
 
-def _set_session_cookie(response: Response, token: str) -> None:
+def _resolve_analysis_user(
+    request: Request, svc: ScreeningPipelineService
+) -> UserSessionResponse | None:
+    """Require authentication unless app.allow_public_demo_analysis is explicitly enabled."""
+    user = _optional_user(request, svc)
+    if user is not None:
+        return user
+    if svc.app_config.app.allow_public_demo_analysis:
+        return None
+    raise HTTPException(status_code=401, detail="Authentication required.")
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client is not None and request.client.host else "unknown"
+
+
+def _enforce_rate_limit(request: Request, bucket: str) -> None:
+    limiter: _AuthRateLimiter = request.app.state.auth_rate_limiter
+    retry_after = limiter.check_and_record(_client_ip(request), bucket)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many authentication attempts. Please wait and try again.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _set_session_cookies(response: Response, token: str, *, secure: bool) -> None:
+    csrf_token = secrets.token_urlsafe(32)
+    max_age = SESSION_TTL_HOURS * 3600
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
-        max_age=SESSION_TTL_HOURS * 3600,
+        max_age=max_age,
         httponly=True,
         samesite="lax",
+        secure=secure,
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        max_age=max_age,
+        httponly=False,  # Intentionally readable by same-origin JS for double-submit header.
+        samesite="lax",
+        secure=secure,
+    )
+
+
+def _clear_session_cookies(response: Response, *, secure: bool) -> None:
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        httponly=True,
+        samesite="lax",
+        secure=secure,
+    )
+    response.delete_cookie(
+        key=CSRF_COOKIE_NAME,
+        httponly=False,
+        samesite="lax",
+        secure=secure,
     )
 
 
@@ -125,11 +240,9 @@ def _fetch_authorized_report(
     request: Request, svc: ScreeningPipelineService, analysis_id: str
 ) -> ScreeningAnalysisResult:
     clean_id = _validate_analysis_id(analysis_id)
-    user = _optional_user(request, svc)
+    user = _require_user(request, svc)
     try:
-        result = svc.get_authorized_result(
-            clean_id, requesting_user_id=(user.user_id if user is not None else None)
-        )
+        result = svc.get_authorized_result(clean_id, requesting_user_id=user.user_id)
     except AuthenticationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     if result is None:
@@ -144,15 +257,21 @@ def create_app(
     training_config: TrainingConfig | None = None,
 ) -> FastAPI:
     """Create and configure the ASDInsight FastAPI web and screening-support API."""
+    owns_service = service is None
     resolved_service = service or ScreeningPipelineService(
         app_config=app_config,
         training_config=training_config,
     )
+    app_meta = resolved_service.app_config.app
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
-        fastapi_app.state.service.purge_expired_temp_files()
-        yield
+        fastapi_app.state.service.run_maintenance_cleanup(force=True)
+        try:
+            yield
+        finally:
+            if owns_service:
+                fastapi_app.state.service.close()
 
     application = FastAPI(
         title="ASDInsight — Behavioral Screening-Support API",
@@ -160,14 +279,51 @@ def create_app(
             "Privacy-first non-diagnostic behavioral indicator screening support, "
             "authenticated workspace history, and explainable PDF/HTML reporting service."
         ),
-        version="0.6.0",
+        version=__version__,
         lifespan=lifespan,
     )
     application.state.service = resolved_service
+    application.state.auth_rate_limiter = _AuthRateLimiter(
+        max_attempts=app_meta.auth_rate_limit_max_attempts,
+        window_sec=app_meta.auth_rate_limit_window_sec,
+    )
 
     @application.middleware("http")
-    async def no_store_frontend_assets(request: Request, call_next: Any) -> Response:
+    async def security_and_csrf_middleware(request: Request, call_next: Any) -> Response:
+        svc: ScreeningPipelineService = request.app.state.service
+        svc.run_maintenance_cleanup(force=False)
+
+        if (
+            svc.app_config.app.csrf_enabled
+            and request.method in _STATE_CHANGING_METHODS
+            and request.url.path not in _CSRF_EXEMPT_PATHS
+            and SESSION_COOKIE_NAME in request.cookies
+        ):
+            csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME, "")
+            csrf_header = request.headers.get(CSRF_HEADER_NAME, "")
+            if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "CSRF validation failed: missing or invalid X-CSRF-Token header."},
+                )
+
+        # Enforce analysis/report auth BEFORE FastAPI body/multipart parsing so malformed
+        # unauthenticated requests return 401 instead of 422.
+        if (
+            request.method == "POST"
+            and request.url.path in _ANALYSIS_AUTH_PATHS
+            and not svc.app_config.app.allow_public_demo_analysis
+            and _optional_user(request, svc) is None
+        ):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Authentication required."},
+            )
+
         response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
         if request.url.path in {"/", "/favicon.ico"} or request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store, max-age=0"
             response.headers["Pragma"] = "no-cache"
@@ -208,6 +364,7 @@ def create_app(
     async def auth_register(
         request: Request, response: Response, payload: AuthRegisterRequest
     ) -> UserSessionResponse:
+        _enforce_rate_limit(request, "register")
         svc = _get_service(request)
         try:
             user, raw_token = svc.store.register_user(
@@ -217,13 +374,14 @@ def create_app(
             )
         except AuthenticationError as exc:
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-        _set_session_cookie(response, raw_token)
+        _set_session_cookies(response, raw_token, secure=svc.app_config.app.session_cookie_secure)
         return user
 
     @application.post("/api/v1/auth/login", response_model=UserSessionResponse)
     async def auth_login(
         request: Request, response: Response, payload: AuthLoginRequest
     ) -> UserSessionResponse:
+        _enforce_rate_limit(request, "login")
         svc = _get_service(request)
         try:
             user, raw_token = svc.store.login_user(
@@ -232,21 +390,22 @@ def create_app(
             )
         except AuthenticationError as exc:
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-        _set_session_cookie(response, raw_token)
+        _set_session_cookies(response, raw_token, secure=svc.app_config.app.session_cookie_secure)
         return user
 
     @application.post("/api/v1/auth/demo", response_model=UserSessionResponse)
     async def auth_demo(request: Request, response: Response) -> UserSessionResponse:
+        _enforce_rate_limit(request, "demo")
         svc = _get_service(request)
         user, raw_token = svc.store.create_demo_session()
-        _set_session_cookie(response, raw_token)
+        _set_session_cookies(response, raw_token, secure=svc.app_config.app.session_cookie_secure)
         return user
 
     @application.post("/api/v1/auth/logout")
     async def auth_logout(request: Request, response: Response) -> dict[str, str]:
         svc = _get_service(request)
         svc.store.revoke_session(request.cookies.get(SESSION_COOKIE_NAME))
-        response.delete_cookie(key=SESSION_COOKIE_NAME)
+        _clear_session_cookies(response, secure=svc.app_config.app.session_cookie_secure)
         return {"status": "logged_out"}
 
     @application.get("/api/v1/auth/me", response_model=UserSessionResponse)
@@ -283,6 +442,41 @@ def create_app(
         _ = _require_user(request, svc)
         return svc.get_dataset_inventory()
 
+    # ---------------- Isolated Research Activity Recognition (Non-Diagnostic) ----------------
+
+    @application.get(
+        "/api/v1/research/activity/status",
+        response_model=ResearchActivityStatusResponse,
+    )
+    async def research_activity_status(request: Request) -> ResearchActivityStatusResponse:
+        svc = _get_service(request)
+        _ = _require_user(request, svc)
+        return svc.get_research_activity_status()
+
+    @application.post(
+        "/api/v1/research/activity/predict",
+        response_model=ResearchActivityPredictionResponse,
+    )
+    async def research_activity_predict(
+        request: Request,
+        payload: ResearchActivityPredictionRequest,
+    ) -> ResearchActivityPredictionResponse:
+        svc = _get_service(request)
+        user = _require_user(request, svc)
+        try:
+            return svc.predict_research_activity_request(
+                payload,
+                requesting_user_id=user.user_id,
+            )
+        except ActivityInputValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except AuthenticationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     # ---------------- Video QA, Analysis & Report Endpoints ----------------
 
     @application.post("/api/v1/analyze/video/quality-check", response_model=VideoQualityCheckResponse)
@@ -291,6 +485,7 @@ def create_app(
         file: UploadFile = File(...),
     ) -> VideoQualityCheckResponse:
         svc = _get_service(request)
+        _ = _resolve_analysis_user(request, svc)
         try:
             return await svc.check_video_quality_upload(file)
         except UploadValidationError as exc:
@@ -303,7 +498,7 @@ def create_app(
         audio_cues_json: str | None = Form(default=None),
     ) -> ScreeningAnalysisResult:
         svc = _get_service(request)
-        user = _optional_user(request, svc)
+        user = _resolve_analysis_user(request, svc)
         cues = _parse_audio_cues_form(audio_cues_json)
         try:
             return await svc.analyze_video_upload(
@@ -320,7 +515,7 @@ def create_app(
         payload: SkeletonAnalysisRequest,
     ) -> ScreeningAnalysisResult:
         svc = _get_service(request)
-        user = _optional_user(request, svc)
+        user = _resolve_analysis_user(request, svc)
         return svc.analyze_skeleton_payload(
             payload, user_id=(user.user_id if user is not None else None)
         )
@@ -365,7 +560,8 @@ def create_app(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": f'attachment; filename="asdinsight_report_{result.analysis_id}.pdf"'
+                "Content-Disposition": f'attachment; filename="asdinsight_report_{result.analysis_id}.pdf"',
+                "X-Report-Provenance": "server_verified",
             },
         )
 
@@ -377,7 +573,8 @@ def create_app(
         return HTMLResponse(
             content=html_doc,
             headers={
-                "Content-Disposition": f'attachment; filename="asdinsight_report_{result.analysis_id}.html"'
+                "Content-Disposition": f'attachment; filename="asdinsight_report_{result.analysis_id}.html"',
+                "X-Report-Provenance": "server_verified",
             },
         )
 
@@ -389,7 +586,8 @@ def create_app(
         return JSONResponse(
             content=content,
             headers={
-                "Content-Disposition": f'attachment; filename="asdinsight_report_{result.analysis_id}.json"'
+                "Content-Disposition": f'attachment; filename="asdinsight_report_{result.analysis_id}.json"',
+                "X-Report-Provenance": "server_verified",
             },
         )
 
@@ -399,19 +597,58 @@ def create_app(
         result: ScreeningAnalysisResult,
     ) -> Response:
         svc = _get_service(request)
+        _ = _resolve_analysis_user(request, svc)
         clean_id = _validate_analysis_id(result.analysis_id)
+        # Never allow a client-supplied payload to impersonate a server-verified report.
+        unverified_result = result.model_copy(
+            update={
+                "report_provenance": "client_supplied_unverified",
+                "privacy": result.privacy.model_copy(
+                    update={
+                        "ephemeral_processing_only": False,
+                        "raw_media_deleted": False,
+                        "persistent_media_stored": False,
+                        "note": (
+                            "Client-supplied payload rendered on demand; server did not verify "
+                            "original analysis execution, scores, or media deletion."
+                        ),
+                    }
+                ),
+            }
+        )
         pdf_bytes = generate_screening_report_pdf(
-            result, chart_dpi=svc.app_config.reporting.chart_dpi
+            unverified_result, chart_dpi=svc.app_config.reporting.chart_dpi
         )
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": f'attachment; filename="asdinsight_report_{clean_id}.pdf"'
+                "Content-Disposition": (
+                    f'attachment; filename="asdinsight_unverified_client_report_{clean_id}.pdf"'
+                ),
+                "X-Report-Provenance": "client_supplied_unverified",
             },
         )
 
     return application
 
 
-app = create_app()
+class _LazyASGIApp:
+    """Defers create_app() (and SQLite initialization) until the server actually handles ASGI traffic."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._app: FastAPI | None = None
+
+    def get_app(self) -> FastAPI:
+        if self._app is None:
+            with self._lock:
+                if self._app is None:
+                    self._app = create_app()
+        return self._app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await self.get_app()(scope, receive, send)
+
+
+app = _LazyASGIApp()

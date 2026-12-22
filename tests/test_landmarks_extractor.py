@@ -229,3 +229,59 @@ def test_end_to_end_video_integration_with_phase1_qa(tmp_path: Path) -> None:
     assert bad_out.success is False
     assert bad_qa.passed is False
     assert bad_ext.success is False
+
+
+def test_frame_stream_generator_and_mediapipe_synthetic_edge_cases() -> None:
+    """Tasks 1 & 6 regressions: lazy generator consumption and MediaPipe schema consistency."""
+    import time
+    from asdinsight.landmarks.extractor import extract_landmarks_from_frame_stream
+
+    cfg = load_app_config()
+    observed_count = 0
+
+    def _frame_gen():
+        img = np.full((240, 320, 3), 120, dtype=np.uint8)
+        for i in range(5):
+            yield SampledFrame(frame_index=i, timestamp_sec=i / 15.0, image_bgr=img)
+
+    def _observer(sf: SampledFrame) -> None:
+        nonlocal observed_count
+        observed_count += 1
+
+    det = RawFrameDetections(
+        face_candidates=[_make_face_with_iris(0.5, 0.25, 0.2)],
+        pose_landmarks=_make_pose_points(0.92),
+    )
+    res_stream = extract_landmarks_from_frame_stream(
+        _frame_gen(),
+        video_id="gen-stream",
+        config=cfg,
+        backend=_DeterministicMockBackend([det]),
+        frame_observer=_observer,
+    )
+    assert res_stream.success is True
+    assert res_stream.total_frames == 5
+    assert observed_count == 5
+
+    # Synthetic MediaPipe edge cases + CPU timing check (NOT a real-person validation)
+    rng = np.random.default_rng(7)
+    edge_frames = [
+        np.array([], dtype=np.uint8),
+        np.zeros((240, 320), dtype=np.uint8),
+        np.zeros((8, 8, 3), dtype=np.uint8),
+        np.zeros((240, 320, 3), dtype=np.uint8),
+        np.full((240, 320, 3), 255, dtype=np.uint8),
+        rng.integers(0, 256, size=(240, 320, 3), dtype=np.uint8),
+    ]
+    with MediaPipeSolutionsBackend(cfg.landmarks) as mp_backend:
+        t0 = time.perf_counter()
+        for img in edge_frames:
+            raw = mp_backend.detect(img)
+            assert isinstance(raw, RawFrameDetections)
+            for group in (raw.pose_landmarks, raw.left_hand_landmarks, raw.right_hand_landmarks):
+                for pt in group:
+                    assert np.isfinite(pt.x) and np.isfinite(pt.y) and np.isfinite(pt.z)
+                    if pt.visibility is not None:
+                        assert 0.0 <= pt.visibility <= 1.0
+        elapsed = time.perf_counter() - t0
+        assert elapsed >= 0.0

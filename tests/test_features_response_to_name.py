@@ -69,7 +69,8 @@ def test_response_to_name_detects_orienting_latency_and_non_response() -> None:
     assert res["min_response_latency_sec"] == pytest.approx(0.8)
 
 
-def test_response_to_name_pose_fallback_when_face_absent() -> None:
+def test_response_to_name_pose_fallback_reports_lateral_shift_not_yaw() -> None:
+    """Task 3 regression: pose-only horizontal head offset is lateral lean, NOT rotational head yaw."""
     cfg = FeatureConfig(response_min_yaw_delta_deg=12.0)
     frames = []
     for i, (t, hx) in enumerate([(0.8, 0.0), (1.0, 0.0), (1.5, 0.25)]):
@@ -89,5 +90,32 @@ def test_response_to_name_pose_fallback_when_face_absent() -> None:
         )
     cue = [AudioCueEvent(onset_sec=1.0, source="synthetic_test")]
     res = extract_response_to_name_indicators(frames, cfg, audio_cues=cue)
-    assert res["response_flag"] == pytest.approx(1.0)
-    assert res["mean_response_latency_sec"] == pytest.approx(0.5)
+    assert res["yaw_source_available"] == 0.0
+    assert res["head_yaw_frames_in_cue_window"] == 0.0
+    assert res["response_flag"] is None
+    assert res["response_rate"] is None
+    assert res["mean_response_latency_sec"] is None
+    assert res["lateral_head_shift_detected"] == pytest.approx(1.0)
+    assert res["lateral_head_shift_max_ratio"] is not None and res["lateral_head_shift_max_ratio"] > 0.5
+
+
+def test_response_to_name_missing_landmarks_and_no_cue_stay_unavailable() -> None:
+    cfg = FeatureConfig()
+    # Missing landmarks even with an audio cue
+    empty_frames = [
+        FrameLandmarks(frame_index=i, timestamp_sec=i * 0.5, subject_detected=False)
+        for i in range(6)
+    ]
+    res_miss = extract_response_to_name_indicators(
+        empty_frames, cfg, audio_cues=[AudioCueEvent(onset_sec=1.0, source="synthetic_test")]
+    )
+    assert res_miss["yaw_source_available"] == 0.0
+    assert res_miss["response_flag"] is None
+    assert res_miss["lateral_head_shift_detected"] is None
+    assert res_miss["lateral_head_shift_max_ratio"] is None
+
+    # Actual yaw rotation with NO audio cue must never infer response-to-name
+    rot_frames = _make_yaw_frames([(0.0, 0.0), (0.5, 45.0), (1.0, 60.0)])
+    res_no_cue = extract_response_to_name_indicators(rot_frames, cfg, audio_cues=None)
+    assert res_no_cue["cue_available"] == 0.0
+    assert res_no_cue["response_flag"] is None

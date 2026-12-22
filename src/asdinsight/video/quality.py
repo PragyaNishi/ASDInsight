@@ -11,8 +11,55 @@ import numpy as np
 
 from asdinsight.config import AppConfig, load_app_config
 from asdinsight.schemas import QACheckResult, QAReport, VideoMetadata
-from asdinsight.video.loader import VideoLoadOutcome, load_video
+from asdinsight.video.loader import (
+    VideoLoadOutcome,
+    finalize_stream_metadata,
+    open_video_stream,
+)
 from asdinsight.video.sampler import SampledFrame
+
+
+class IncrementalQualityAccumulator:
+    """O(1)-memory running accumulator for frame brightness and sharpness metrics."""
+
+    def __init__(self) -> None:
+        self.frame_count: int = 0
+        self._brightness_sum: float = 0.0
+        self._blur_sum: float = 0.0
+
+    def update(self, frame_bgr: np.ndarray) -> None:
+        gray = _to_grayscale(frame_bgr)
+        self._brightness_sum += float(np.mean(gray))
+        self._blur_sum += float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        self.frame_count += 1
+
+    @property
+    def brightness_mean(self) -> float | None:
+        return (self._brightness_sum / self.frame_count) if self.frame_count > 0 else None
+
+    @property
+    def blur_score(self) -> float | None:
+        return (self._blur_sum / self.frame_count) if self.frame_count > 0 else None
+
+    def finalize(
+        self,
+        *,
+        video_id: str,
+        metadata: VideoMetadata,
+        config: AppConfig | None = None,
+        decode_failures: int = 0,
+        landmark_coverage: LandmarkCoverageStats | None = None,
+    ) -> QAReport:
+        return _build_qa_report(
+            video_id=video_id,
+            metadata=metadata,
+            frame_count=self.frame_count,
+            brightness_mean=self.brightness_mean,
+            blur_score=self.blur_score,
+            config=config,
+            decode_failures=decode_failures,
+            landmark_coverage=landmark_coverage,
+        )
 
 
 @dataclass(frozen=True)
@@ -77,15 +124,18 @@ def _record_check(
         warnings.append(message)
 
 
-def assess_frames_quality(
+def _build_qa_report(
     video_id: str,
     metadata: VideoMetadata,
-    frames: Sequence[SampledFrame],
+    *,
+    frame_count: int,
+    brightness_mean: float | None,
+    blur_score: float | None,
     config: AppConfig | None = None,
     decode_failures: int = 0,
     landmark_coverage: LandmarkCoverageStats | None = None,
 ) -> QAReport:
-    """Evaluate technical and visual quality metrics across sampled frames."""
+    """Evaluate technical and visual quality metrics from pre-aggregated frame statistics."""
     cfg = config if config is not None else load_app_config()
     q_cfg = cfg.quality
     v_cfg = cfg.video
@@ -151,7 +201,7 @@ def assess_frames_quality(
     )
 
     # 4. Frame decode integrity
-    has_frames = len(frames) > 0
+    has_frames = frame_count > 0
     if not has_frames:
         _record_check(
             checks,
@@ -174,7 +224,7 @@ def assess_frames_quality(
             severity="warning",
             measured_value=decode_failures,
             threshold="0 decode failures",
-            message=f"Decoded {len(frames)} frames with {decode_failures} frame read failure(s).",
+            message=f"Decoded {frame_count} frames with {decode_failures} frame read failure(s).",
         )
     else:
         _record_check(
@@ -184,20 +234,13 @@ def assess_frames_quality(
             name="frame_decode_integrity",
             passed=True,
             severity="info",
-            measured_value=len(frames),
+            measured_value=frame_count,
             threshold=">=1 sampled frame",
-            message=f"All {len(frames)} sampled frames decoded cleanly.",
+            message=f"All {frame_count} sampled frames decoded cleanly.",
         )
 
     # 5. Brightness & 6. Blur (only when frames exist)
-    brightness_mean: float | None = None
-    blur_score: float | None = None
-    if has_frames:
-        brightness_vals = [compute_frame_brightness(f.image_bgr) for f in frames]
-        blur_vals = [compute_frame_blur(f.image_bgr) for f in frames]
-        brightness_mean = float(np.mean(brightness_vals))
-        blur_score = float(np.mean(blur_vals))
-
+    if has_frames and brightness_mean is not None and blur_score is not None:
         brightness_ok = q_cfg.min_brightness <= brightness_mean <= q_cfg.max_brightness
         _record_check(
             checks,
@@ -327,49 +370,125 @@ def assess_frames_quality(
     )
 
 
+def assess_frames_quality(
+    video_id: str,
+    metadata: VideoMetadata,
+    frames: Sequence[SampledFrame],
+    config: AppConfig | None = None,
+    decode_failures: int = 0,
+    landmark_coverage: LandmarkCoverageStats | None = None,
+) -> QAReport:
+    """Evaluate technical and visual quality metrics across sampled frames."""
+    acc = IncrementalQualityAccumulator()
+    for f in frames:
+        acc.update(f.image_bgr)
+    return acc.finalize(
+        video_id=video_id,
+        metadata=metadata,
+        config=config,
+        decode_failures=decode_failures,
+        landmark_coverage=landmark_coverage,
+    )
+
+
+def build_failed_qa_report(
+    *,
+    video_id: str,
+    path: Path,
+    error_code: str | None,
+    error_message: str | None,
+) -> QAReport:
+    """Build a structured failed QAReport when video ingestion fails without re-opening disk."""
+    err_msg = error_message or "Video ingestion failed."
+    err_code = error_code or "video_ingestion_failed"
+    return QAReport(
+        video_id=video_id,
+        passed=False,
+        status="failed",
+        checks=[
+            QACheckResult(
+                name=err_code,
+                passed=False,
+                severity="error",
+                measured_value=str(path.name),
+                threshold="valid readable video",
+                message=err_msg,
+            )
+        ],
+        brightness_mean=None,
+        blur_score=None,
+        subject_coverage_ratio=0.0,
+        face_coverage_ratio=0.0,
+        pose_coverage_ratio=0.0,
+        warnings=[],
+        failure_reasons=[err_msg],
+    )
+
+
 def assess_video_quality(
     path: Path | str,
     config: AppConfig | None = None,
     video_id: str | None = None,
     landmark_coverage: LandmarkCoverageStats | None = None,
 ) -> tuple[VideoLoadOutcome, QAReport]:
-    """Load a video safely and return both its VideoLoadOutcome and structured QAReport."""
+    """Stream a video once via a single VideoCapture to compute O(1)-memory QA metrics."""
     cfg = config if config is not None else load_app_config()
-    outcome = load_video(path=path, config=cfg, video_id=video_id, sample_frames=True)
+    acc = IncrementalQualityAccumulator()
 
-    if not outcome.success or outcome.metadata is None or outcome.sampling is None:
-        err_msg = outcome.error_message or "Video ingestion failed."
-        err_code = outcome.error_code or "video_ingestion_failed"
-        failed_report = QAReport(
-            video_id=outcome.video_id,
-            passed=False,
-            status="failed",
-            checks=[
-                QACheckResult(
-                    name=err_code,
-                    passed=False,
-                    severity="error",
-                    measured_value=str(outcome.path.name),
-                    threshold="valid readable video",
-                    message=err_msg,
-                )
-            ],
-            brightness_mean=None,
-            blur_score=None,
-            subject_coverage_ratio=0.0,
-            face_coverage_ratio=0.0,
-            pose_coverage_ratio=0.0,
-            warnings=[],
-            failure_reasons=[err_msg],
+    with open_video_stream(path=path, config=cfg, video_id=video_id) as stream:
+        if not stream.success or stream.metadata is None or stream.frame_iterator is None or stream.stats is None:
+            outcome = VideoLoadOutcome(
+                video_id=stream.video_id,
+                path=stream.path,
+                success=False,
+                error_code=stream.error_code,
+                error_message=stream.error_message,
+            )
+            failed_report = build_failed_qa_report(
+                video_id=stream.video_id,
+                path=stream.path,
+                error_code=stream.error_code,
+                error_message=stream.error_message,
+            )
+            return outcome, failed_report
+
+        for sampled in stream.frame_iterator:
+            acc.update(sampled.image_bgr)
+
+        metadata = finalize_stream_metadata(
+            stream.metadata,
+            stream.stats,
+            has_known_frame_count=stream.has_known_frame_count,
         )
-        return outcome, failed_report
+        if acc.frame_count == 0:
+            err_msg = "No decodable frames could be sampled from the video."
+            outcome = VideoLoadOutcome(
+                video_id=stream.video_id,
+                path=stream.path,
+                success=False,
+                metadata=metadata,
+                error_code="empty_video",
+                error_message=err_msg,
+            )
+            return outcome, build_failed_qa_report(
+                video_id=stream.video_id,
+                path=stream.path,
+                error_code="empty_video",
+                error_message=err_msg,
+            )
 
-    report = assess_frames_quality(
-        video_id=outcome.video_id,
-        metadata=outcome.metadata,
-        frames=outcome.sampling.frames,
-        config=cfg,
-        decode_failures=outcome.sampling.decode_failures,
-        landmark_coverage=landmark_coverage,
-    )
-    return outcome, report
+        outcome = VideoLoadOutcome(
+            video_id=stream.video_id,
+            path=stream.path,
+            success=True,
+            metadata=metadata,
+            sampling=None,  # Frames are intentionally not retained in RAM during streaming QA.
+        )
+        report = acc.finalize(
+            video_id=stream.video_id,
+            metadata=metadata,
+            config=cfg,
+            decode_failures=stream.stats.decode_failures,
+            landmark_coverage=landmark_coverage,
+        )
+        return outcome, report

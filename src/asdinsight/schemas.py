@@ -127,6 +127,15 @@ DatasetSourceName = Literal[
     "MMDB_RTN",
 ]
 
+DatasetAvailabilityStatus = Literal[
+    "available_usable",
+    "missing_annotations",
+    "metadata_only",
+    "empty_directory",
+    "not_available_locally",
+    "requires_external_authorisation",
+]
+
 
 class UpperBodySkeleton(_StrictSchema):
     """Canonical upper-body joint representation harmonized across pose backends."""
@@ -135,6 +144,8 @@ class UpperBodySkeleton(_StrictSchema):
     joints: dict[UpperBodyJointName, LandmarkPoint | None] = Field(default_factory=dict)
     torso_center: LandmarkPoint | None = None
     torso_length: float | None = Field(default=None, ge=0.0)
+    shoulder_width: float | None = Field(default=None, ge=0.0)
+    reference_scale_type: Literal["torso_length", "shoulder_width", "none"] = "none"
     valid_joint_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
@@ -160,6 +171,7 @@ class FrameLandmarks(_StrictSchema):
     facial_blendshapes: dict[str, float] = Field(default_factory=dict)
     mean_pose_visibility: float | None = Field(default=None, ge=0.0, le=1.0)
     torso_scale: float | None = Field(default=None, gt=0.0)
+    normalization_method: str | None = None
     normalized: bool = False
     is_interpolated: bool = False
     is_smoothed: bool = False
@@ -219,6 +231,13 @@ class BehavioralFeatures(_StrictSchema):
     posture_gesture: dict[str, float | None] = Field(default_factory=dict)
     response_to_name: dict[str, float | None] = Field(default_factory=dict)
     missing_feature_ratio: float = Field(ge=0.0, le=1.0)
+    overall_missing_feature_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    core_feature_count: int = Field(default=0, ge=0)
+    missing_core_feature_count: int = Field(default=0, ge=0)
+    missing_core_features: list[str] = Field(default_factory=list)
+    optional_unavailable_features: list[str] = Field(default_factory=list)
+    conditional_unavailable_features: list[str] = Field(default_factory=list)
+    periodicity_unavailable_features: list[str] = Field(default_factory=list)
     exploratory_domains: list[str] = Field(default_factory=lambda: ["facial_affect"])
     excluded_from_risk_score: list[str] = Field(default_factory=lambda: ["facial_affect"])
     warnings: list[str] = Field(default_factory=list)
@@ -316,6 +335,7 @@ class FeatureContribution(_StrictSchema):
         "facial_affect",
         "motor_repetitive",
         "posture_gesture",
+        "response_to_name",
         "other",
     ]
     feature_value: float | None = None
@@ -337,9 +357,14 @@ class ExplanationReport(_StrictSchema):
 
     video_id: str = Field(min_length=1)
     model_version: str = Field(min_length=1)
+    model_name: str | None = None
+    feature_schema_version: str | None = None
+    explanation_status: Literal["available", "unavailable"] = "available"
+    unavailable_reason: str | None = None
     base_value: float
     predicted_score: float = Field(ge=0.0, le=1.0)
     shap_sum_check_delta: float = Field(ge=0.0)
+    perturbation_delta: float | None = Field(default=None, ge=0.0)
     top_positive_factors: list[FeatureContribution] = Field(default_factory=list)
     top_negative_factors: list[FeatureContribution] = Field(default_factory=list)
     domain_attributions: dict[str, float] = Field(default_factory=dict)
@@ -383,8 +408,14 @@ class DatasetLoadReport(_StrictSchema):
     dataset_source: DatasetSourceName
     root_dir: str = Field(min_length=1)
     available_on_disk: bool
+    availability_status: DatasetAvailabilityStatus = "not_available_locally"
     num_records: int = Field(ge=0)
     num_subjects: int = Field(ge=0)
+    file_count: int = Field(default=0, ge=0)
+    session_count: int = Field(default=0, ge=0)
+    clip_count: int = Field(default=0, ge=0)
+    has_diagnostic_labels: bool = False
+    has_media_or_skeletons: bool = False
     records: list[NormalizedSampleRecord] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     limit_metadata: DatasetLimitMetadata
@@ -454,18 +485,46 @@ class EvaluationMetrics(_StrictSchema):
     """Screening classification and calibration metrics on out-of-fold or held-out predictions."""
 
     sensitivity: float = Field(ge=0.0, le=1.0)
+    recall: float = Field(default=0.0, ge=0.0, le=1.0)
     specificity: float = Field(ge=0.0, le=1.0)
     precision: float = Field(ge=0.0, le=1.0)
     f1_score: float = Field(ge=0.0, le=1.0)
+    macro_f1: float = Field(default=0.0, ge=0.0, le=1.0)
     roc_auc: float | None = Field(default=None, ge=0.0, le=1.0)
+    average_precision: float | None = Field(default=None, ge=0.0, le=1.0)
     balanced_accuracy: float = Field(ge=0.0, le=1.0)
     brier_score: float = Field(ge=0.0, le=1.0)
     ece: float = Field(ge=0.0, le=1.0)
     threshold_used: float = Field(ge=0.0, le=1.0)
+    confusion_matrix_values: dict[str, int] = Field(default_factory=dict)
     num_samples: int = Field(ge=0)
     positive_count: int = Field(ge=0)
     negative_count: int = Field(ge=0)
+    evaluation_scope: Literal[
+        "training",
+        "validation_cv",
+        "held_out_participants",
+        "cross_dataset_lodo",
+    ] = "validation_cv"
     bootstrap_cis: dict[str, ConfidenceInterval] = Field(default_factory=dict)
+
+
+class RegressionMetrics(_StrictSchema):
+    """Evaluation metrics for exploratory continuous-target regression tasks."""
+
+    mae: float = Field(ge=0.0)
+    rmse: float = Field(ge=0.0)
+    r2: float | None = None
+    pearson_r: float | None = None
+    spearman_r: float | None = None
+    num_samples: int = Field(ge=0)
+    num_subjects: int = Field(ge=0)
+    evaluation_scope: Literal[
+        "training",
+        "validation_cv",
+        "held_out_participants",
+        "cross_dataset_lodo",
+    ] = "validation_cv"
 
 
 class SubgroupMetrics(_StrictSchema):
@@ -482,7 +541,9 @@ class ModelCandidateResult(_StrictSchema):
     model_name: str = Field(min_length=1)
     complexity_rank: int = Field(ge=1)
     cv_primary_scores: list[float] = Field(default_factory=list)
+    invalid_folds: list[dict[str, str | int]] = Field(default_factory=list)
     mean_cv_score: float
+    std_cv_score: float = Field(default=0.0, ge=0.0)
     se_cv_score: float = Field(ge=0.0)
     tuned_threshold: float = Field(ge=0.0, le=1.0)
     oof_metrics: EvaluationMetrics
@@ -523,6 +584,13 @@ class TrainedModelMetadata(_StrictSchema):
     excluded_domains: list[str] = Field(default_factory=lambda: ["facial_affect"])
     decision_threshold: float = Field(ge=0.0, le=1.0)
     is_calibrated: bool = False
+    task_name: str = "unspecified"
+    dataset_source: str = "unspecified"
+    target_variable: str = "unspecified"
+    split_strategy: str = "subject_grouped_cv"
+    training_config_snapshot: dict[str, object] = Field(default_factory=dict)
+    evaluation_summary: dict[str, object] = Field(default_factory=dict)
+    artifact_sha256: str | None = None
     selection_report: ModelSelectionReport
     disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
 
@@ -581,6 +649,7 @@ class ScreeningAnalysisResult(_StrictSchema):
     created_at_utc: str = Field(min_length=1)
     input_type: Literal["video_upload", "skeleton_json"]
     source_filename: str | None = None
+    report_provenance: Literal["server_verified", "client_supplied_unverified"] = "server_verified"
     model_loaded: bool
     model_version: str | None = None
     model_status_message: str = Field(min_length=1)
@@ -674,7 +743,16 @@ class DatasetInfoSummary(_StrictSchema):
     source: DatasetSourceName
     display_name: str = Field(min_length=1)
     available_on_disk: bool
+    availability_status: DatasetAvailabilityStatus = "not_available_locally"
     local_item_count: int = Field(ge=0)
+    local_file_count: int = Field(default=0, ge=0)
+    local_record_count: int | None = Field(default=None, ge=0)
+    local_session_count: int | None = Field(default=None, ge=0)
+    local_clip_count: int | None = Field(default=None, ge=0)
+    local_participant_count: int | None = Field(default=None, ge=0)
+    count_notes: str = Field(default="", max_length=400)
+    has_diagnostic_labels: bool = False
+    requires_external_authorisation: bool = True
     integration_status: Literal["integrated", "partial_metadata_only", "not_present_locally"]
     purpose: str = Field(min_length=1)
     modalities: str = Field(min_length=1)
@@ -698,3 +776,116 @@ class DashboardSummaryResponse(_StrictSchema):
     available_local_datasets: int = Field(ge=0)
     total_registered_datasets: int = Field(ge=0)
     disclaimer: str = Field(default=NON_DIAGNOSTIC_DISCLAIMER, min_length=10)
+
+
+class ResearchActivityEvaluationSummary(_StrictSchema):
+    """Verified offline CV/OOF evaluation metrics read from evaluation_results.json."""
+
+    selected_model: str | None = None
+    num_valid_records: int | None = Field(default=None, ge=0)
+    num_participants: int | None = Field(default=None, ge=0)
+    num_classes: int | None = Field(default=None, ge=0)
+    training_macro_f1_mean: float | None = Field(default=None, ge=0.0, le=1.0)
+    cv_macro_f1_mean: float | None = Field(default=None, ge=0.0, le=1.0)
+    cv_macro_f1_std: float | None = Field(default=None, ge=0.0, le=1.0)
+    oof_macro_f1: float | None = Field(default=None, ge=0.0, le=1.0)
+    oof_balanced_accuracy: float | None = Field(default=None, ge=0.0, le=1.0)
+    overfitting_gap_macro_f1: float | None = None
+    evaluation_note: str | None = None
+
+
+class ResearchActivityProvenance(_StrictSchema):
+    """Non-diagnostic provenance metadata for the approved MMASD research artifact (no server paths)."""
+
+    task_name: str = Field(min_length=1)
+    dataset_source: str = Field(min_length=1)
+    modality: str = Field(min_length=1)
+    target_variable: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+    model_version: str = Field(min_length=1)
+    feature_schema_version: str = Field(min_length=1)
+    split_strategy: str = Field(min_length=1)
+    artifact_id: str = Field(min_length=1)
+    artifact_sha256: str = Field(min_length=64, max_length=64)
+    non_diagnostic: Literal[True] = True
+    experimental: Literal[True] = True
+    evaluation_summary: ResearchActivityEvaluationSummary | None = None
+
+
+class ResearchActivityStatusResponse(_StrictSchema):
+    """Availability and governance status for the isolated MMASD activity-recognition model."""
+
+    available: bool
+    status: Literal[
+        "experimental_ready",
+        "artifact_missing",
+        "integrity_failed",
+        "incompatible_schema",
+        "invalid_metadata",
+    ]
+    status_message: str = Field(min_length=1)
+    asd_diagnostic_model_status: str = Field(default="unavailable", min_length=1)
+    display_name: str = Field(default="MMASD experimental motor activity recognition", min_length=1)
+    task_description: str = Field(default="11-class motor activity recognition (non-diagnostic)", min_length=1)
+    classes: list[str] = Field(default_factory=list)
+    expected_feature_names: list[str] = Field(default_factory=list)
+    expected_feature_count: int = Field(default=0, ge=0)
+    provenance: ResearchActivityProvenance | None = None
+    limitations: list[str] = Field(default_factory=list)
+    disclaimer: str = Field(min_length=10)
+
+
+class ResearchActivityInputQuality(_StrictSchema):
+    """Transparency report on feature completeness and median imputation for one prediction."""
+
+    expected_feature_count: int = Field(ge=0)
+    provided_feature_count: int = Field(ge=0)
+    finite_feature_count: int = Field(ge=0)
+    missing_feature_count: int = Field(ge=0)
+    imputed_feature_count: int = Field(ge=0)
+    finite_feature_ratio: float = Field(ge=0.0, le=1.0)
+    missing_feature_names: list[str] = Field(default_factory=list)
+    quality_status: Literal["sufficient", "partial_imputed"] = "sufficient"
+    quality_note: str = Field(min_length=1)
+
+
+class ResearchActivityClassProbability(_StrictSchema):
+    """Probability assigned to one MMASD activity class by the RandomForest pipeline."""
+
+    class_name: str = Field(min_length=1)
+    display_label: str = Field(min_length=1)
+    probability: float = Field(ge=0.0, le=1.0)
+
+
+class ResearchActivityPredictionRequest(_StrictSchema):
+    """Input payload for experimental MMASD 11-class motor activity recognition."""
+
+    features: dict[str, float | None] | None = None
+    analysis_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def _require_single_source(self) -> ResearchActivityPredictionRequest:
+        has_features = self.features is not None
+        has_analysis_id = bool(self.analysis_id and self.analysis_id.strip())
+        if has_features == has_analysis_id:
+            raise ValueError("Provide exactly one of 'features' or 'analysis_id'.")
+        return self
+
+
+class ResearchActivityPredictionResponse(_StrictSchema):
+    """Response from the isolated MMASD experimental motor activity-recognition workflow."""
+
+    task: Literal["mmasd_experimental_motor_activity_recognition"] = (
+        "mmasd_experimental_motor_activity_recognition"
+    )
+    non_diagnostic: Literal[True] = True
+    experimental: Literal[True] = True
+    asd_diagnostic_model_status: str = Field(default="unavailable", min_length=1)
+    predicted_class: str = Field(min_length=1)
+    predicted_class_label: str = Field(min_length=1)
+    top_probability: float = Field(ge=0.0, le=1.0)
+    class_probabilities: list[ResearchActivityClassProbability] = Field(default_factory=list)
+    input_quality: ResearchActivityInputQuality
+    provenance: ResearchActivityProvenance
+    warnings: list[str] = Field(default_factory=list)
+    disclaimer: str = Field(min_length=10)

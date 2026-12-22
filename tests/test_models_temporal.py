@@ -87,3 +87,18 @@ def test_torch_backend_guard_raises_cleanly_when_missing() -> None:
             TemporalCnnGruClassifier(backend="torch").fit(X_dummy, y_dummy)
         with pytest.raises(OptionalDependencyError, match="PyTorch"):
             TemporalStGcnAttentionClassifier(backend="torch").fit(X_dummy, y_dummy)
+
+
+def test_honest_temporal_model_naming_and_non_dl_metadata() -> None:
+    """Task 7 regression: handcrafted proxies are clearly labeled and NOT claimed as deep learning."""
+    from asdinsight.models.temporal import (
+        HandcraftedGraphSummaryClassifier,
+        HandcraftedTemporalSummaryClassifier,
+    )
+
+    assert TemporalCnnGruClassifier is HandcraftedTemporalSummaryClassifier
+    assert TemporalStGcnAttentionClassifier is HandcraftedGraphSummaryClassifier
+    assert HandcraftedTemporalSummaryClassifier.is_deep_learning is False
+    assert HandcraftedGraphSummaryClassifier.is_deep_learning is False
+    assert "NOT a trainable CNN+GRU" in HandcraftedTemporalSummaryClassifier.architecture_description
+    assert "NOT a trainable ST-GCN" in HandcraftedGraphSummaryClassifier.architecture_description

@@ -63,3 +63,48 @@ def test_random_forest_and_svm_rbf_fit_and_predict_deterministically() -> None:
         assert np.all((probs_a >= 0.0) & (probs_a <= 1.0))
         assert np.allclose(probs_a, probs_b)
         assert float(np.mean(probs_a[6:])) > float(np.mean(probs_a[:6]))
+
+
+def test_participant_grouped_calibration_prevents_subject_and_augmentation_leakage() -> None:
+    """Task 1 regression: calibration folds never overlap participants or leak augmented copies."""
+    from asdinsight.models.baselines import (
+        CalibrationSplitError,
+        ParticipantGroupedCalibratedClassifier,
+        make_group_calibration_splits,
+    )
+
+    # Insufficient independent participants per class -> clear CalibrationSplitError
+    with pytest.raises(CalibrationSplitError):
+        make_group_calibration_splits(["s1", "s1", "s2", "s2"], [0, 0, 1, 1], requested_cv=3)
+
+    # 8 participants (4 neg, 4 pos), each with 1 original + 1 augmented copy
+    X_rows = []
+    y_rows = []
+    groups = []
+    aug_flags = []
+    for i in range(8):
+        lbl = 1 if i >= 4 else 0
+        base_feat = [0.2 + 0.05 * i, 1.0 if lbl == 1 else 0.1]
+        X_rows.append(base_feat)
+        y_rows.append(lbl)
+        groups.append(f"subj_{i}")
+        aug_flags.append(False)
+
+        X_rows.append([base_feat[0] + 0.01, base_feat[1] + 0.01])
+        y_rows.append(lbl)
+        groups.append(f"subj_{i}")
+        aug_flags.append(True)
+
+    X = np.asarray(X_rows, dtype=np.float64)
+    y = np.asarray(y_rows, dtype=int)
+    base_pipe = build_baseline_estimator("logistic_regression", calibrate=False, random_seed=42)
+    cal = ParticipantGroupedCalibratedClassifier(base_pipe, method="sigmoid", cv=3, random_seed=42)
+    cal.fit(X, y, groups=groups, is_augmented=aug_flags)
+
+    assert len(cal.calibration_splits_) >= 2
+    for tr_subjs, va_subjs in cal.calibration_splits_:
+        assert not (set(tr_subjs) & set(va_subjs))
+
+    probs = cal.predict_proba(X)
+    assert probs.shape == (16, 2)
+    assert np.all((probs >= 0.0) & (probs <= 1.0))

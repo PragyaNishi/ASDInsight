@@ -114,13 +114,13 @@ def test_waving_gesture_detected() -> None:
 
 def test_showing_gesture_detected_and_empty_handled() -> None:
     cfg = FeatureConfig()
-    # Steady elevated wrist near midline (bent elbow so not straight pointing) held for 1.0s
+    # Steady wrist genuinely elevated ABOVE shoulder (y=-0.48 vs shoulder y=-0.30 -> +0.18 >= 0.15)
     frames = [
         _make_gesture_frame(
             i,
             i / 15.0,
             le_xy=(0.35, -0.05),
-            lw_xy=(0.10, -0.25),
+            lw_xy=(0.10, -0.48),
             left_hand=_make_hand(open_hand=False),
         )
         for i in range(18)
@@ -133,3 +133,68 @@ def test_showing_gesture_detected_and_empty_handled() -> None:
     empty_res = extract_gesture_and_posture_indicators([], cfg)
     assert empty_res["total_gesture_count"] is None
     assert empty_res["valid_gesture_frame_ratio"] == 0.0
+
+
+def test_wrist_elevation_sign_convention_both_sides_neutral_and_missing() -> None:
+    """Task 4 regression: y-down coords — wrists BELOW/LEVEL with shoulder must not count as elevated."""
+    from asdinsight.features.gestures import wrist_elevation_above_shoulder
+
+    cfg = FeatureConfig(showing_min_wrist_elevation_ratio=0.15)
+    sh = LandmarkPoint(x=0.3, y=-0.30)
+    assert wrist_elevation_above_shoulder(LandmarkPoint(x=0.3, y=-0.50), sh) == pytest.approx(0.20)
+    assert wrist_elevation_above_shoulder(LandmarkPoint(x=0.3, y=-0.30), sh) == pytest.approx(0.0)
+    assert wrist_elevation_above_shoulder(LandmarkPoint(x=0.3, y=-0.10), sh) == pytest.approx(-0.20)
+
+    # 1. Wrist BELOW shoulder (-0.25 vs -0.30) must NOT trigger showing
+    below_frames = [
+        _make_gesture_frame(i, i / 15.0, le_xy=(0.35, -0.05), lw_xy=(0.10, -0.25))
+        for i in range(18)
+    ]
+    assert extract_gesture_and_posture_indicators(below_frames, cfg)["showing_count"] == pytest.approx(0.0)
+
+    # 2. Neutral hanging arms (wrist at +0.30) must trigger zero gestures
+    neutral_frames = [
+        _make_gesture_frame(i, i / 15.0, le_xy=(0.35, 0.0), lw_xy=(0.35, 0.30))
+        for i in range(24)
+    ]
+    neu_res = extract_gesture_and_posture_indicators(neutral_frames, cfg)
+    assert neu_res["total_gesture_count"] == pytest.approx(0.0)
+
+    # 3. Right wrist elevated ABOVE right shoulder triggers showing; missing shoulders/wrists safe
+    right_frames = []
+    for i in range(18):
+        joints = {
+            "head": LandmarkPoint(x=0.0, y=-0.6, visibility=0.95),
+            "left_shoulder": LandmarkPoint(x=0.3, y=-0.3, visibility=0.95),
+            "right_shoulder": LandmarkPoint(x=-0.3, y=-0.3, visibility=0.95),
+            "left_elbow": LandmarkPoint(x=0.35, y=0.0, visibility=0.95),
+            "right_elbow": LandmarkPoint(x=-0.35, y=-0.1, visibility=0.95),
+            "left_wrist": LandmarkPoint(x=0.35, y=0.3, visibility=0.95),
+            "right_wrist": LandmarkPoint(x=-0.10, y=-0.50, visibility=0.95),  # +0.20 above shoulder
+        }
+        right_frames.append(
+            FrameLandmarks(
+                frame_index=i,
+                timestamp_sec=i / 15.0,
+                subject_detected=True,
+                pose_detected=True,
+                upper_body=build_upper_body_skeleton(joints),
+                normalized=True,
+            )
+        )
+    assert extract_gesture_and_posture_indicators(right_frames, cfg)["showing_count"] == pytest.approx(1.0)
+
+    # 4. Missing wrist & shoulder landmarks yield 0 counts without crashing
+    missing_frames = [
+        FrameLandmarks(
+            frame_index=i,
+            timestamp_sec=i / 15.0,
+            subject_detected=True,
+            pose_detected=True,
+            upper_body=build_upper_body_skeleton({"head": LandmarkPoint(x=0.0, y=-0.5)}),
+            normalized=True,
+        )
+        for i in range(18)
+    ]
+    miss_res = extract_gesture_and_posture_indicators(missing_frames, cfg)
+    assert miss_res["total_gesture_count"] == pytest.approx(0.0)

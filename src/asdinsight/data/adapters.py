@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -15,6 +16,7 @@ import numpy as np
 from asdinsight.config import AppConfig, TrainingConfig, load_app_config, load_training_config
 from asdinsight.data.registry import get_dataset_limits
 from asdinsight.landmarks.normalizer import (
+    NormalizationStrategy,
     interpolate_missing_landmarks,
     normalize_landmark_sequence,
     smooth_landmark_sequence,
@@ -22,6 +24,7 @@ from asdinsight.landmarks.normalizer import (
 from asdinsight.landmarks.skeleton import harmonize_upper_body
 from asdinsight.schemas import (
     AudioCueEvent,
+    DatasetAvailabilityStatus,
     DatasetLoadReport,
     DatasetSourceName,
     FrameLandmarks,
@@ -179,14 +182,30 @@ def _gaze_vector_to_euler(gaze_vec: Sequence[float]) -> dict[str, float] | None:
     return {"yaw": yaw_deg, "pitch": pitch_deg, "roll": 0.0}
 
 
+def _summarize_normalization_method(frames: Sequence[FrameLandmarks]) -> str:
+    """Summarize the dominant normalization method used across normalized frames."""
+    methods = [f.normalization_method for f in frames if f.normalization_method]
+    if not methods:
+        return "none"
+    unique = sorted(set(methods))
+    return unique[0] if len(unique) == 1 else ",".join(unique)
+
+
 def _normalize_frame_sequence(
     raw_frames: Sequence[dict[str, Any]],
     *,
     source_format: SkeletonSourceFormat,
     app_config: AppConfig,
     retain_raw_pose_landmarks: bool = False,
+    normalization_strategy: NormalizationStrategy = "auto",
 ) -> list[FrameLandmarks]:
-    """Convert raw parsed frame dictionaries through Phase 2 harmonization & normalization."""
+    """Convert raw parsed frame dictionaries through Phase 2 harmonization & normalization.
+
+    Note on cross-dataset comparability: pass ``normalization_strategy="shoulder_width"``
+    when comparing hip-present datasets (e.g., MMASD) with hip-absent datasets (e.g., DREAM
+    v1.2 Kinect v2). Identical normalized dimensions alone do not eliminate camera geometry,
+    2D/3D projection, or cohort domain shift.
+    """
     lm_cfg = app_config.landmarks
     frame_models: list[FrameLandmarks] = []
 
@@ -237,6 +256,7 @@ def _normalize_frame_sequence(
     normalized = normalize_landmark_sequence(
         interpolated,
         eps=lm_cfg.normalization_eps,
+        strategy=normalization_strategy,
     )
     return smooth_landmark_sequence(
         normalized,
@@ -272,17 +292,70 @@ def _extract_ados_dict(row: dict[str, Any]) -> dict[str, float]:
     return ados
 
 
+def _count_files_recursive(root_path: Path) -> int:
+    """Count files recursively using os.scandir without following symlinks."""
+    if not root_path.exists() or not root_path.is_dir():
+        return 0
+    total = 0
+    stack = [str(root_path)]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            total += 1
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return total
+
+
+def _has_binary_or_diagnostic_label(
+    source: DatasetSourceName,
+    records: Sequence[NormalizedSampleRecord],
+) -> bool:
+    """Return True only when records carry explicit ASD/TD diagnostic labels (not task/behavior names)."""
+    if source == "SSBD":
+        return False
+    accepted = {"0", "1", "asd", "td", "control", "autism", "neurotypical"}
+    for rec in records:
+        if rec.label is None:
+            continue
+        if str(rec.label).strip().lower() in accepted:
+            return True
+    return False
+
+
 def _missing_dataset_report(
     source: DatasetSourceName,
     root_path: Path,
     reason: str,
+    *,
+    availability_status: DatasetAvailabilityStatus | None = None,
+    file_count: int = 0,
 ) -> DatasetLoadReport:
+    resolved_status: DatasetAvailabilityStatus = (
+        availability_status
+        if availability_status is not None
+        else ("requires_external_authorisation" if source == "MMDB_RTN" else "not_available_locally")
+    )
     return DatasetLoadReport(
         dataset_source=source,
         root_dir=str(root_path),
         available_on_disk=False,
+        availability_status=resolved_status,
         num_records=0,
         num_subjects=0,
+        file_count=file_count,
+        session_count=0,
+        clip_count=0,
+        has_diagnostic_labels=False,
+        has_media_or_skeletons=False,
         records=[],
         warnings=[reason],
         limit_metadata=get_dataset_limits(source),
@@ -294,14 +367,46 @@ def _finalize_load_report(
     root_path: Path,
     records: list[NormalizedSampleRecord],
     warnings: list[str],
+    *,
+    file_count: int | None = None,
 ) -> DatasetLoadReport:
+    resolved_files = _count_files_recursive(root_path) if file_count is None else file_count
     unique_subjects = {r.subject_id for r in records}
+    unique_sessions = {r.session_id for r in records if r.session_id}
+    unique_clips = {r.sample_id for r in records}
+    has_media = any(bool(r.frames) or bool(r.video_path) for r in records)
+    has_diag = _has_binary_or_diagnostic_label(source, records)
+
+    if resolved_files == 0:
+        available = False
+        status: DatasetAvailabilityStatus = "empty_directory"
+    elif not records:
+        available = False
+        status = (
+            "requires_external_authorisation" if source == "MMDB_RTN" else "missing_annotations"
+        )
+    elif not has_media:
+        available = True
+        status = "metadata_only"
+    elif not has_diag:
+        available = True
+        status = "missing_annotations"
+    else:
+        available = True
+        status = "available_usable"
+
     return DatasetLoadReport(
         dataset_source=source,
         root_dir=str(root_path),
-        available_on_disk=True,
+        available_on_disk=available,
+        availability_status=status,
         num_records=len(records),
         num_subjects=len(unique_subjects),
+        file_count=resolved_files,
+        session_count=len(unique_sessions),
+        clip_count=len(unique_clips),
+        has_diagnostic_labels=has_diag,
+        has_media_or_skeletons=has_media,
         records=records,
         warnings=warnings,
         limit_metadata=get_dataset_limits(source),
@@ -565,6 +670,7 @@ def load_mmasd(
     *,
     skeleton_modality: Literal["openpose", "romp_2d", "both"] = "openpose",
     max_clips: int | None = None,
+    normalization_strategy: NormalizationStrategy = "auto",
 ) -> DatasetLoadReport:
     """Load MMASD OpenPose/ROMP skeletons, activity labels, and optional ADOS-2 scores."""
     cfg_app = app_config or load_app_config()
@@ -573,6 +679,15 @@ def load_mmasd(
     if not root_path.exists():
         return _missing_dataset_report(
             "MMASD", root_path, f"MMASD directory not found on disk: {root_path}"
+        )
+    file_count = _count_files_recursive(root_path)
+    if file_count == 0:
+        return _missing_dataset_report(
+            "MMASD",
+            root_path,
+            f"MMASD directory exists but is empty (0 files): {root_path}",
+            availability_status="empty_directory",
+            file_count=0,
         )
 
     rows = _read_manifest_rows(
@@ -597,7 +712,10 @@ def load_mmasd(
                 inferred_fmt = "openpose_coco18"
 
             norm_frames = _normalize_frame_sequence(
-                raw_frames, source_format=inferred_fmt, app_config=cfg_app
+                raw_frames,
+                source_format=inferred_fmt,
+                app_config=cfg_app,
+                normalization_strategy=normalization_strategy,
             )
             records.append(
                 NormalizedSampleRecord(
@@ -615,6 +733,7 @@ def load_mmasd(
                         str(root_path / str(row["video_path"])) if row.get("video_path") else None
                     ),
                     frames=norm_frames,
+                    metadata={"normalization_method": _summarize_normalization_method(norm_frames)},
                 )
             )
         return _finalize_load_report("MMASD", root_path, records, warnings)
@@ -665,7 +784,10 @@ def load_mmasd(
                 )
 
             norm_frames = _normalize_frame_sequence(
-                raw_frames, source_format=inferred_fmt, app_config=cfg_app
+                raw_frames,
+                source_format=inferred_fmt,
+                app_config=cfg_app,
+                normalization_strategy=normalization_strategy,
             )
             sample_id = (
                 f"{clip_dir.name}__{mod_name}"
@@ -687,6 +809,7 @@ def load_mmasd(
                         "modality": mod_name,
                         "clip_index": parsed_meta["clip_index"],
                         "clip_suffix": parsed_meta["clip_suffix"],
+                        "normalization_method": _summarize_normalization_method(norm_frames),
                     },
                 )
             )
@@ -798,6 +921,15 @@ def load_ssbd(
     if not root_path.exists():
         return _missing_dataset_report(
             "SSBD", root_path, f"SSBD directory not found on disk: {root_path}"
+        )
+    file_count = _count_files_recursive(root_path)
+    if file_count == 0:
+        return _missing_dataset_report(
+            "SSBD",
+            root_path,
+            f"SSBD directory exists but is empty (0 files): {root_path}",
+            availability_status="empty_directory",
+            file_count=0,
         )
 
     rows = _read_manifest_rows(root_path, ("annotations.csv", "manifest.csv", "annotations.json"))
@@ -1065,6 +1197,15 @@ def load_childplay_gaze(
             root_path,
             f"ChildPlay Gaze directory not found on disk: {root_path}",
         )
+    file_count = _count_files_recursive(root_path)
+    if file_count == 0:
+        return _missing_dataset_report(
+            "ChildPlay_Gaze",
+            root_path,
+            f"ChildPlay Gaze directory exists but is empty (0 files): {root_path}",
+            availability_status="empty_directory",
+            file_count=0,
+        )
 
     base_path = _resolve_childplay_base(root_path)
     if (base_path / "annotations").is_dir():
@@ -1319,6 +1460,7 @@ def load_dream(
     max_sessions: int | None = None,
     max_frames_per_session: int | None = 450,
     sample_fps: float | None = None,
+    normalization_strategy: NormalizationStrategy = "auto",
 ) -> DatasetLoadReport:
     """Load DREAM Kinect v2 skeleton joints, head pose, gaze vectors, and ADOS metadata."""
     cfg_app = app_config or load_app_config()
@@ -1327,6 +1469,15 @@ def load_dream(
     if not root_path.exists():
         return _missing_dataset_report(
             "DREAM", root_path, f"DREAM directory not found on disk: {root_path}"
+        )
+    file_count = _count_files_recursive(root_path)
+    if file_count == 0:
+        return _missing_dataset_report(
+            "DREAM",
+            root_path,
+            f"DREAM directory exists but is empty (0 files): {root_path}",
+            availability_status="empty_directory",
+            file_count=0,
         )
 
     session_files = _select_dream_session_files(root_path, max_sessions=max_sessions)
@@ -1448,8 +1599,12 @@ def load_dream(
             continue
 
         norm_frames = _normalize_frame_sequence(
-            raw_frames, source_format="kinect_v2", app_config=cfg_app
+            raw_frames,
+            source_format="kinect_v2",
+            app_config=cfg_app,
+            normalization_strategy=normalization_strategy,
         )
+        session_meta["normalization_method"] = _summarize_normalization_method(norm_frames)
         records.append(
             NormalizedSampleRecord(
                 sample_id=sample_id,
@@ -1493,7 +1648,17 @@ def load_mmdb_rtn(
         return _missing_dataset_report(
             "MMDB_RTN",
             root_path,
-            f"MMDB/RTN directory not present on disk (conditional access): {root_path}",
+            f"MMDB/RTN directory not present on disk (requires external authorisation): {root_path}",
+            availability_status="requires_external_authorisation",
+        )
+    file_count = _count_files_recursive(root_path)
+    if file_count == 0:
+        return _missing_dataset_report(
+            "MMDB_RTN",
+            root_path,
+            f"MMDB/RTN directory exists but is empty (0 files; requires external authorisation): {root_path}",
+            availability_status="empty_directory",
+            file_count=0,
         )
 
     rows = _read_manifest_rows(root_path, ("manifest.csv", "cues.json", "annotations.json"))
@@ -1581,6 +1746,297 @@ _DATASET_LOADERS: dict[
     "DREAM": load_dream,
     "MMDB_RTN": load_mmdb_rtn,
 }
+
+
+def inspect_dataset_directory(
+    source: DatasetSourceName,
+    root_dir: Path | str,
+) -> dict[str, Any]:
+    """Fast recursive local-disk inspection distinguishing files, clips, sessions, and participants."""
+    root_path = Path(root_dir)
+    limits = get_dataset_limits(source)
+    if not root_path.exists() or not root_path.is_dir():
+        return {
+            "available_on_disk": False,
+            "availability_status": (
+                "requires_external_authorisation" if source == "MMDB_RTN" else "not_available_locally"
+            ),
+            "integration_status": "not_present_locally",
+            "local_file_count": 0,
+            "local_record_count": 0,
+            "local_session_count": None,
+            "local_clip_count": None,
+            "local_participant_count": None,
+            "has_diagnostic_labels": False,
+            "requires_external_authorisation": limits.requires_dua,
+            "count_notes": "Directory not present locally.",
+        }
+
+    file_count = _count_files_recursive(root_path)
+    if file_count == 0:
+        return {
+            "available_on_disk": False,
+            "availability_status": "empty_directory",
+            "integration_status": "not_present_locally",
+            "local_file_count": 0,
+            "local_record_count": 0,
+            "local_session_count": 0,
+            "local_clip_count": 0,
+            "local_participant_count": 0,
+            "has_diagnostic_labels": False,
+            "requires_external_authorisation": limits.requires_dua,
+            "count_notes": (
+                "Directory exists on disk but contains 0 files (empty directory; requires external authorisation)."
+                if source == "MMDB_RTN"
+                else "Directory exists on disk but contains 0 files (empty directory)."
+            ),
+        }
+
+    # Check source-specific structure without loading full frame arrays into RAM.
+    if source == "MMASD":
+        has_manifest = any(
+            (root_path / name).exists()
+            for name in ("manifest.csv", "metadata.csv", "labels.csv", "manifest.json")
+        )
+        op_root = root_path / "2d_openpose" / "output"
+        if not op_root.is_dir():
+            op_root = root_path / "2d_openpose"
+        rm_root = root_path / "romp_2d"
+        clip_dirs: list[Path] = []
+        subj_ids: set[str] = set()
+        act_names: set[str] = set()
+        if op_root.is_dir():
+            for act_entry in os.scandir(op_root):
+                if not act_entry.is_dir(follow_symlinks=False):
+                    continue
+                act_names.add(act_entry.name)
+                for clip_entry in os.scandir(act_entry.path):
+                    if clip_entry.is_dir(follow_symlinks=False):
+                        clip_dirs.append(Path(clip_entry.path))
+                        parts = clip_entry.name.split("_")
+                        if len(parts) >= 2 and parts[1].strip():
+                            subj_ids.add(parts[1].strip())
+        if not clip_dirs and rm_root.is_dir():
+            for act_entry in os.scandir(rm_root):
+                if not act_entry.is_dir(follow_symlinks=False):
+                    continue
+                act_names.add(act_entry.name)
+                for clip_entry in os.scandir(act_entry.path):
+                    if clip_entry.is_dir(follow_symlinks=False):
+                        clip_dirs.append(Path(clip_entry.path))
+                        parts = clip_entry.name.split("_")
+                        if len(parts) >= 2 and parts[1].strip():
+                            subj_ids.add(parts[1].strip())
+
+        if has_manifest:
+            report = load_mmasd(root_path)
+            return {
+                "available_on_disk": report.available_on_disk,
+                "availability_status": report.availability_status,
+                "integration_status": "integrated" if report.available_on_disk else "not_present_locally",
+                "local_file_count": file_count,
+                "local_record_count": report.num_records,
+                "local_session_count": report.session_count,
+                "local_clip_count": report.clip_count,
+                "local_participant_count": report.num_subjects,
+                "has_diagnostic_labels": report.has_diagnostic_labels,
+                "requires_external_authorisation": limits.requires_dua,
+                "count_notes": f"Parsed from manifest ({file_count} files recursively).",
+            }
+
+        if not clip_dirs:
+            return {
+                "available_on_disk": False,
+                "availability_status": "missing_annotations",
+                "integration_status": "not_present_locally",
+                "local_file_count": file_count,
+                "local_record_count": 0,
+                "local_session_count": None,
+                "local_clip_count": 0,
+                "local_participant_count": None,
+                "has_diagnostic_labels": False,
+                "requires_external_authorisation": limits.requires_dua,
+                "count_notes": f"{file_count} files found, but no manifest or OpenPose/ROMP clip folders detected.",
+            }
+        return {
+            "available_on_disk": True,
+            "availability_status": "missing_annotations",
+            "integration_status": "integrated",
+            "local_file_count": file_count,
+            "local_record_count": len(clip_dirs),
+            "local_session_count": None,
+            "local_clip_count": len(clip_dirs),
+            "local_participant_count": len(subj_ids) if subj_ids else None,
+            "has_diagnostic_labels": False,
+            "requires_external_authorisation": limits.requires_dua,
+            "count_notes": (
+                f"{file_count} files recursively; {len(clip_dirs)} clips across {len(act_names)} activities "
+                f"and {len(subj_ids)} parsed participant IDs; no ADOS/diagnostic label manifest present."
+            ),
+        }
+
+    if source == "DREAM":
+        scan_root = root_path / "dataset" if (root_path / "dataset").is_dir() else root_path
+        ignored = {"dream.1.2.json", "data_example.json"}
+        session_count = 0
+        user_dirs: set[str] = set()
+        stack = [str(scan_root)]
+        while stack:
+            cur = stack.pop()
+            try:
+                with os.scandir(cur) as it:
+                    for entry in it:
+                        if entry.is_dir(follow_symlinks=False):
+                            if entry.name != "docs":
+                                stack.append(entry.path)
+                        elif (
+                            entry.is_file(follow_symlinks=False)
+                            and entry.name.lower().endswith(".json")
+                            and entry.name.lower() not in ignored
+                        ):
+                            session_count += 1
+                            parent_name = Path(cur).name
+                            if parent_name and parent_name != "dataset":
+                                user_dirs.add(parent_name)
+            except OSError:
+                continue
+        if session_count == 0:
+            return {
+                "available_on_disk": False,
+                "availability_status": "missing_annotations",
+                "integration_status": "not_present_locally",
+                "local_file_count": file_count,
+                "local_record_count": 0,
+                "local_session_count": 0,
+                "local_clip_count": 0,
+                "local_participant_count": None,
+                "has_diagnostic_labels": False,
+                "requires_external_authorisation": limits.requires_dua,
+                "count_notes": f"{file_count} files found, but 0 DREAM session JSON files detected.",
+            }
+        return {
+            "available_on_disk": True,
+            "availability_status": "missing_annotations",
+            "integration_status": "integrated",
+            "local_file_count": file_count,
+            "local_record_count": session_count,
+            "local_session_count": session_count,
+            "local_clip_count": session_count,
+            "local_participant_count": len(user_dirs) if user_dirs else None,
+            "has_diagnostic_labels": False,
+            "requires_external_authorisation": limits.requires_dua,
+            "count_notes": (
+                f"{file_count} files recursively; {session_count} session JSON files across "
+                f"{len(user_dirs)} participant folders; ADOS pre-test metadata only (no binary ASD/TD labels or raw videos)."
+            ),
+        }
+
+    if source == "SSBD":
+        report = load_ssbd(root_path)
+        return {
+            "available_on_disk": report.available_on_disk,
+            "availability_status": report.availability_status,
+            "integration_status": (
+                "partial_metadata_only"
+                if report.availability_status == "metadata_only"
+                else ("integrated" if report.available_on_disk else "not_present_locally")
+            ),
+            "local_file_count": file_count,
+            "local_record_count": report.num_records,
+            "local_session_count": report.session_count,
+            "local_clip_count": report.clip_count,
+            "local_participant_count": None,  # video_id proxies are not verified participant IDs
+            "has_diagnostic_labels": report.has_diagnostic_labels,
+            "requires_external_authorisation": limits.requires_dua,
+            "count_notes": (
+                f"{file_count} files recursively; {report.num_records} behavior-interval records across "
+                f"{report.num_subjects} video-ID proxies (no verified participant IDs, videos, or ASD diagnosis)."
+            ),
+        }
+
+    if source == "ChildPlay_Gaze":
+        base_path = _resolve_childplay_base(root_path)
+        ann_root = base_path / "annotations"
+        clip_csv_count = 0
+        if ann_root.is_dir():
+            for split_name in ("train", "val", "test"):
+                split_dir = ann_root / split_name
+                if split_dir.is_dir():
+                    clip_csv_count += sum(
+                        1 for e in os.scandir(split_dir) if e.is_file() and e.name.lower().endswith(".csv")
+                    )
+            if clip_csv_count == 0:
+                clip_csv_count = sum(
+                    1 for e in os.scandir(ann_root) if e.is_file() and e.name.lower().endswith(".csv")
+                )
+        video_files = 0
+        clips_dir = base_path / "clips"
+        if clips_dir.is_dir():
+            video_files = sum(
+                1
+                for e in os.scandir(clips_dir)
+                if e.is_file() and os.path.splitext(e.name)[1].lower() in (".mp4", ".avi", ".mov", ".webm")
+            )
+        if clip_csv_count == 0:
+            report = load_childplay_gaze(root_path)
+            return {
+                "available_on_disk": report.available_on_disk,
+                "availability_status": report.availability_status,
+                "integration_status": (
+                    "partial_metadata_only"
+                    if report.availability_status == "metadata_only"
+                    else ("integrated" if report.available_on_disk else "not_present_locally")
+                ),
+                "local_file_count": file_count,
+                "local_record_count": report.num_records,
+                "local_session_count": report.session_count,
+                "local_clip_count": report.clip_count,
+                "local_participant_count": None,
+                "has_diagnostic_labels": report.has_diagnostic_labels,
+                "requires_external_authorisation": limits.requires_dua,
+                "count_notes": f"{file_count} files recursively; {report.num_records} parsed records.",
+            }
+        status: DatasetAvailabilityStatus = "missing_annotations" if video_files > 0 else "metadata_only"
+        return {
+            "available_on_disk": True,
+            "availability_status": status,
+            "integration_status": "partial_metadata_only" if video_files == 0 else "integrated",
+            "local_file_count": file_count,
+            "local_record_count": clip_csv_count,
+            "local_session_count": None,
+            "local_clip_count": clip_csv_count,
+            "local_participant_count": None,  # YouTube video_id proxies are not verified participant IDs
+            "has_diagnostic_labels": False,
+            "requires_external_authorisation": limits.requires_dua,
+            "count_notes": (
+                f"{file_count} files recursively; {clip_csv_count} clip annotation CSVs and "
+                f"{video_files} local video files (no verified participant IDs or ASD diagnosis)."
+            ),
+        }
+
+    # MMDB_RTN or fallback
+    report = load_dataset_source(source, root_path)
+    return {
+        "available_on_disk": report.available_on_disk,
+        "availability_status": report.availability_status,
+        "integration_status": (
+            "partial_metadata_only"
+            if report.availability_status == "metadata_only"
+            else ("integrated" if report.available_on_disk else "not_present_locally")
+        ),
+        "local_file_count": file_count,
+        "local_record_count": report.num_records,
+        "local_session_count": report.session_count,
+        "local_clip_count": report.clip_count,
+        "local_participant_count": report.num_subjects if report.num_records > 0 else None,
+        "has_diagnostic_labels": report.has_diagnostic_labels,
+        "requires_external_authorisation": limits.requires_dua,
+        "count_notes": (
+            f"{file_count} files recursively; {report.num_records} parseable records."
+            if report.num_records > 0
+            else f"{file_count} files found, but 0 parseable manifest/cue records detected."
+        ),
+    }
 
 
 def load_dataset_source(

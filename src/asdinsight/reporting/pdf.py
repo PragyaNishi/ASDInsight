@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape as _xml_escape
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
@@ -15,6 +16,11 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from asdinsight.schemas import ScreeningAnalysisResult
+
+
+def _esc(val: object) -> str:
+    """Escape dynamic text for safe insertion inside ReportLab Paragraph XML markup."""
+    return _xml_escape(str(val), entities={'"': "&quot;", "'": "&apos;"})
 
 
 def _fmt_val(val: float | None, digits: int = 3) -> str:
@@ -145,15 +151,44 @@ def generate_screening_report_pdf(
     story: list[object] = [
         Paragraph("ASDInsight Behavioral Screening-Support Report", title_style),
         Paragraph(
-            f"Analysis ID: {result.analysis_id} | UTC: {result.created_at_utc} | Input: {result.input_type}",
+            f"Analysis ID: {_esc(result.analysis_id)} | UTC: {_esc(result.created_at_utc)} | "
+            f"Input: {_esc(result.input_type)} | Provenance: {_esc(result.report_provenance)}",
             body_style,
         ),
         Spacer(1, 8),
     ]
 
+    if result.report_provenance == "client_supplied_unverified":
+        unverified_tbl = Table(
+            [
+                [
+                    Paragraph(
+                        "<b>UNVERIFIED CLIENT-SUPPLIED REPORT:</b> Rendered from a client-submitted "
+                        "JSON payload, not a server-verified analysis record. Scores, warnings, "
+                        "and privacy fields were not verified by the server.",
+                        disclaimer_style,
+                    )
+                ]
+            ],
+            colWidths=[7.2 * inch],
+        )
+        unverified_tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FDF2F2")),
+                    ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#B33A3A")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 8),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.extend([unverified_tbl, Spacer(1, 6)])
+
     # Prominent Non-Diagnostic Banner
     disclaimer_tbl = Table(
-        [[Paragraph(f"<b>NON-DIAGNOSTIC NOTICE:</b> {result.disclaimer}", disclaimer_style)]],
+        [[Paragraph(f"<b>NON-DIAGNOSTIC NOTICE:</b> {_esc(result.disclaimer)}", disclaimer_style)]],
         colWidths=[7.2 * inch],
     )
     disclaimer_tbl.setStyle(
@@ -173,9 +208,9 @@ def generate_screening_report_pdf(
     # Privacy Verification Banner
     story.append(
         Paragraph(
-            f"<b>Privacy Audit:</b> Ephemeral processing only={result.privacy.ephemeral_processing_only}, "
-            f"Raw media deleted={result.privacy.raw_media_deleted}, "
-            f"Persistent storage={result.privacy.persistent_media_stored}. {result.privacy.note}",
+            f"<b>Privacy Audit:</b> Ephemeral processing only={_esc(result.privacy.ephemeral_processing_only)}, "
+            f"Raw media deleted={_esc(result.privacy.raw_media_deleted)}, "
+            f"Persistent storage={_esc(result.privacy.persistent_media_stored)}. {_esc(result.privacy.note)}",
             body_style,
         )
     )
@@ -216,14 +251,14 @@ def generate_screening_report_pdf(
         )
     )
     story.extend([summary_tbl, Spacer(1, 4)])
-    story.append(Paragraph(f"<i>Status Note:</i> {result.model_status_message}", body_style))
+    story.append(Paragraph(f"<i>Status Note:</i> {_esc(result.model_status_message)}", body_style))
 
     # 2. Signal Quality & Input Metadata
     story.append(Paragraph("2. Signal Quality & Coverage", h2_style))
     if result.qa_report is not None:
         qa = result.qa_report
         qa_line = (
-            f"QA Status: <b>{qa.status.upper()}</b> (passed={qa.passed}) | "
+            f"QA Status: <b>{_esc(qa.status.upper())}</b> (passed={_esc(qa.passed)}) | "
             f"Subject coverage: {qa.subject_coverage_ratio:.2f} | "
             f"Face coverage: {qa.face_coverage_ratio:.2f} | "
             f"Pose coverage: {qa.pose_coverage_ratio:.2f}"
@@ -240,9 +275,10 @@ def generate_screening_report_pdf(
                 )
             )
         if qa.failure_reasons:
+            escaped_failures = "; ".join(_esc(r) for r in qa.failure_reasons)
             story.append(
                 Paragraph(
-                    f"<b>QA Failures:</b> {'; '.join(qa.failure_reasons)}",
+                    f"<b>QA Failures:</b> {escaped_failures}",
                     body_style,
                 )
             )
@@ -295,7 +331,7 @@ def generate_screening_report_pdf(
     story.append(Paragraph("4. Model Explainability Summary", h2_style))
     if result.explanation is not None:
         ex = result.explanation
-        story.append(Paragraph(ex.narrative_summary, body_style))
+        story.append(Paragraph(_esc(ex.narrative_summary), body_style))
         story.append(
             Paragraph(
                 f"Baseline score: {ex.base_value:.4f} | Predicted score: {ex.predicted_score:.4f} | "
@@ -307,8 +343,8 @@ def generate_screening_report_pdf(
         sa = result.sequence_attribution
         story.append(
             Paragraph(
-                f"Sequence model: {sa.model_name} | Sanity check: "
-                f"{'PASSED' if sa.sanity_check_passed else 'FAILED'} ({sa.sanity_check_details})",
+                f"Sequence model: {_esc(sa.model_name)} | Sanity check: "
+                f"{'PASSED' if sa.sanity_check_passed else 'FAILED'} ({_esc(sa.sanity_check_details)})",
                 body_style,
             )
         )
@@ -332,7 +368,7 @@ def generate_screening_report_pdf(
     story.append(Paragraph("5. Warnings, Limitations & Clinical Guidance", h2_style))
     if dedup_warnings:
         for w in dedup_warnings:
-            story.append(Paragraph(f"- {w}", body_style))
+            story.append(Paragraph(f"- {_esc(w)}", body_style))
     else:
         story.append(Paragraph("No pipeline warnings raised.", body_style))
 

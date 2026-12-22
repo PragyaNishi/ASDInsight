@@ -70,3 +70,98 @@ def test_load_errors_return_structured_outcome_without_crashing(tmp_path: Path) 
     res_missing = load_video(tmp_path / "does_not_exist.mp4", config=cfg, video_id="vid-miss")
     assert res_missing.success is False
     assert res_missing.error_code == "video_not_found"
+
+
+def test_open_video_stream_uses_single_videocapture_and_releases_on_exception(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Task 1 regression: exactly one VideoCapture opened and always released on early exit/error."""
+    import pytest
+    from asdinsight.video.loader import open_video_stream
+
+    clip = _write_valid_mp4(tmp_path / "stream.mp4", fps=15.0, num_frames=20)
+    cfg = load_app_config()
+
+    events: list[str] = []
+    real_vc = cv2.VideoCapture
+
+    class _TrackedCapture:
+        def __init__(self, *args, **kwargs) -> None:
+            events.append("open")
+            self._inner = real_vc(*args, **kwargs)
+
+        def isOpened(self) -> bool:
+            return self._inner.isOpened()
+
+        def get(self, prop: int) -> float:
+            return self._inner.get(prop)
+
+        def read(self):
+            return self._inner.read()
+
+        def grab(self) -> bool:
+            return self._inner.grab()
+
+        def retrieve(self):
+            return self._inner.retrieve()
+
+        def release(self) -> None:
+            events.append("release")
+            self._inner.release()
+
+    monkeypatch.setattr(cv2, "VideoCapture", _TrackedCapture)
+
+    # Normal streaming pass
+    seen = 0
+    with open_video_stream(clip, config=cfg, video_id="s-1") as stream:
+        assert stream.success is True
+        assert stream.frame_iterator is not None
+        for _frame in stream.frame_iterator:
+            seen += 1
+    assert seen == 20
+    assert events == ["open", "release"]
+
+    # Exception mid-stream must still release VideoCapture
+    events.clear()
+    with pytest.raises(RuntimeError, match="boom"):
+        with open_video_stream(clip, config=cfg, video_id="s-2") as stream:
+            assert stream.frame_iterator is not None
+            next(stream.frame_iterator)
+            raise RuntimeError("boom")
+    assert events == ["open", "release"]
+
+
+def test_container_signature_validation_and_filename_sanitization(tmp_path: Path) -> None:
+    """Task 2 regression: spoofed extensions, truncated headers, and path traversal filenames."""
+    from asdinsight.video.metadata import (
+        InvalidContainerSignatureError,
+        sanitize_filename,
+        validate_container_signature,
+    )
+    import pytest
+
+    # PNG bytes renamed to .mp4 must fail signature check
+    fake_mp4 = tmp_path / "photo.mp4"
+    fake_mp4.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+    with pytest.raises(InvalidContainerSignatureError):
+        validate_container_signature(fake_mp4, ".mp4")
+    res_fake = load_video(fake_mp4, config=load_app_config(), video_id="fake-mp4")
+    assert res_fake.success is False
+    assert res_fake.error_code == "corrupted_video"
+
+    # Valid MP4 bytes renamed to .avi must fail AVI RIFF/AVI signature check
+    real_mp4 = _write_valid_mp4(tmp_path / "real.mp4", fps=15.0, num_frames=10)
+    mismatched_avi = tmp_path / "renamed.avi"
+    mismatched_avi.write_bytes(real_mp4.read_bytes())
+    with pytest.raises(InvalidContainerSignatureError):
+        validate_container_signature(mismatched_avi, ".avi")
+
+    # Truncated WebM header
+    short_webm = tmp_path / "trunc.webm"
+    short_webm.write_bytes(b"\x1a\x45")
+    with pytest.raises(InvalidContainerSignatureError):
+        validate_container_signature(short_webm, ".webm")
+
+    # Filename sanitization strips directories and null bytes
+    assert sanitize_filename("../../evil\\dir/clip\x00.mp4") == "clip.mp4"
+    assert sanitize_filename("") == "upload.mp4"

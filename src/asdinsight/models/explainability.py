@@ -10,7 +10,11 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import Pipeline
 
 from asdinsight.landmarks.skeleton import UPPER_BODY_JOINT_NAMES
-from asdinsight.models.baselines import extract_feature_matrix, predict_positive_proba
+from asdinsight.models.baselines import (
+    ParticipantGroupedCalibratedClassifier,
+    extract_feature_matrix,
+    predict_positive_proba,
+)
 from asdinsight.models.temporal import (
     TemporalCnnGruClassifier,
     TemporalStGcnAttentionClassifier,
@@ -29,7 +33,13 @@ _TREE_MODEL_TYPES = ("RandomForestClassifier", "ExtraTreesClassifier", "HistGrad
 
 def _feature_domain(feature_name: str) -> str:
     prefix = feature_name.split("__", 1)[0]
-    if prefix in ("gaze_head", "facial_affect", "motor_repetitive", "posture_gesture"):
+    if prefix in (
+        "gaze_head",
+        "facial_affect",
+        "motor_repetitive",
+        "posture_gesture",
+        "response_to_name",
+    ):
         return prefix
     return "other"
 
@@ -73,11 +83,31 @@ def explain_tabular_prediction(
     *,
     video_id: str,
     model_version: str,
+    model_name: str | None = None,
+    feature_schema_version: str | None = None,
     top_k: int = 6,
     kernel_background_samples: int = 50,
     run_sanity_check: bool = True,
 ) -> tuple[ExplanationReport, bool]:
-    """Compute local SHAP attributions for a feature-based model and verify additivity/sanity."""
+    """Compute local SHAP attributions for a feature-based model (calibrated or uncalibrated)."""
+    if not hasattr(estimator, "predict_proba"):
+        reason = f"Estimator '{type(estimator).__name__}' does not expose predict_proba() for SHAP."
+        report = ExplanationReport(
+            video_id=video_id,
+            model_version=model_version,
+            model_name=model_name or type(estimator).__name__,
+            feature_schema_version=feature_schema_version,
+            explanation_status="unavailable",
+            unavailable_reason=reason,
+            base_value=0.0,
+            predicted_score=0.0,
+            shap_sum_check_delta=0.0,
+            perturbation_delta=None,
+            narrative_summary=f"Explanation unavailable: {reason}",
+            disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
+        )
+        return report, False
+
     x_sample, _ = extract_feature_matrix([sample_features], feature_names=feature_names)
     raw_dict = (
         sample_features.features.to_model_feature_dict()
@@ -101,7 +131,10 @@ def explain_tabular_prediction(
     x_for_tree = x_sample
     bg_for_tree = bg
 
-    if isinstance(estimator, Pipeline) and not isinstance(estimator, CalibratedClassifierCV):
+    is_calibrated_wrapper = isinstance(
+        estimator, (CalibratedClassifierCV, ParticipantGroupedCalibratedClassifier)
+    )
+    if isinstance(estimator, Pipeline) and not is_calibrated_wrapper:
         clf = estimator.named_steps.get("clf")
         if clf is not None and type(clf).__name__ in _TREE_MODEL_TYPES:
             use_tree_explainer = True
@@ -118,7 +151,8 @@ def explain_tabular_prediction(
         raw_model_prob = float(tree_clf.predict_proba(x_for_tree)[0, 1])
         additivity_delta = abs((base_value + float(np.sum(sv))) - raw_model_prob)
     else:
-        # Preserve estimator-native NaN handling across KernelExplainer coalitions via a collision-free sentinel.
+        # Preserve estimator-native NaN handling across KernelExplainer coalitions via a
+        # collision-free sentinel; explains calibrated probability output directly for wrappers.
         finite_bg = bg[np.isfinite(bg)]
         finite_x = x_sample[np.isfinite(x_sample)]
         if finite_bg.size > 0 or finite_x.size > 0:
@@ -185,18 +219,31 @@ def explain_tabular_prediction(
         domain_totals[c.domain] = domain_totals.get(c.domain, 0.0) + c.shap_value
 
     sanity_ok = True
+    perturbation_delta: float | None = None
     if run_sanity_check:
-        # Check numerical finiteness and additivity tolerance, plus top-feature perturbation test.
+        # Check numerical finiteness, additivity tolerance, and real perturbation sensitivity.
         sanity_ok = bool(np.all(np.isfinite(sv))) and (additivity_delta <= 0.15)
         if sanity_ok and len(contributions) > 0:
             top_idx = int(np.argmax(np.abs(sv)))
+            top_abs_shap = abs(float(sv[top_idx]))
             col_vals = bg[:, top_idx]
             finite_col = col_vals[np.isfinite(col_vals)]
             if finite_col.size > 0 and float(np.std(finite_col)) > 1e-8:
                 bg_med = float(np.median(finite_col))
+                orig_val = x_sample[0, top_idx]
                 x_perturbed = x_sample.copy()
                 x_perturbed[0, top_idx] = bg_med
-                _ = float(predict_positive_proba(estimator, x_perturbed)[0])
+                pert_prob = float(np.clip(predict_positive_proba(estimator, x_perturbed)[0], 0.0, 1.0))
+                perturbation_delta = abs(predicted_prob - pert_prob)
+                if not np.isfinite(pert_prob):
+                    sanity_ok = False
+                elif (
+                    np.isfinite(orig_val)
+                    and abs(float(orig_val) - bg_med) > float(np.std(finite_col)) * 0.25
+                    and top_abs_shap >= 0.05
+                    and perturbation_delta < 1e-6
+                ):
+                    sanity_ok = False
 
     top_desc = (
         pos_factors[0].human_readable_summary
@@ -215,9 +262,18 @@ def explain_tabular_prediction(
     report = ExplanationReport(
         video_id=video_id,
         model_version=model_version,
+        model_name=model_name or type(estimator).__name__,
+        feature_schema_version=feature_schema_version,
+        explanation_status="available" if sanity_ok else "unavailable",
+        unavailable_reason=(
+            None
+            if sanity_ok
+            else f"SHAP sanity check failed (additivity_delta={additivity_delta:.4f}, perturbation_delta={perturbation_delta})."
+        ),
         base_value=base_value,
         predicted_score=predicted_prob,
         shap_sum_check_delta=float(additivity_delta),
+        perturbation_delta=perturbation_delta,
         top_positive_factors=pos_factors,
         top_negative_factors=neg_factors,
         domain_attributions=domain_totals,
@@ -250,7 +306,7 @@ def explain_sequence_prediction(
         )
     }
 
-    # Perturbation sanity check: mask out the highest-importance joint and verify model output shifts or stays finite.
+    # Perturbation sanity check: mask out highest-importance joint and verify finite + sensitive response.
     orig_prob = float(model.predict_proba(sequence[None, ...])[0, 1])
     top_joint_idx = int(np.argmax(joint_scores))
     perturbed = sequence.copy()
@@ -264,9 +320,13 @@ def explain_sequence_prediction(
         and np.isfinite(orig_prob)
         and np.isfinite(masked_prob)
     )
+    top_joint_energy = float(joint_scores[top_joint_idx])
+    sensitivity_ok = (delta > 0.0) or (top_joint_energy <= 1e-8)
+    sanity_passed = finite_ok and sensitivity_ok
     details = (
         f"Top attributed joint '{UPPER_BODY_JOINT_NAMES[top_joint_idx]}' occlusion shifted "
-        f"probability by {delta:.4f} ({orig_prob:.4f} -> {masked_prob:.4f})."
+        f"probability by {delta:.4f} ({orig_prob:.4f} -> {masked_prob:.4f}; "
+        f"sensitivity_ok={sensitivity_ok})."
     )
 
     return SequenceAttributionSummary(
@@ -274,6 +334,6 @@ def explain_sequence_prediction(
         model_name=model_name,
         top_joints=joint_map,
         temporal_saliency=[float(v) for v in temporal_scores],
-        sanity_check_passed=finite_ok,
+        sanity_check_passed=sanity_passed,
         sanity_check_details=details,
     )

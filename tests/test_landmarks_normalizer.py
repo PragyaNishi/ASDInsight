@@ -181,3 +181,47 @@ def test_normalize_landmark_sequence_prevents_pixel_jump_when_torso_occluded() -
     assert w0 is not None and w1 is not None
     assert w1.x == pytest.approx(w0.x, abs=1e-6)
     assert w1.y == pytest.approx(w0.y, abs=1e-6)
+
+
+def test_cross_dataset_shoulder_width_normalization_matches_with_and_without_hips() -> None:
+    """Task 5 regression: equivalent skeletons with vs. without hips match under shoulder_width."""
+    with_hips = _build_frame(0, offset_x=0.50, offset_y=0.50, scale=1.0, wrist_dx=0.25)
+    no_hip_joints = dict(with_hips.upper_body.joints)  # type: ignore[union-attr]
+    no_hip_joints["left_hip"] = None
+    no_hip_joints["right_hip"] = None
+    without_hips = FrameLandmarks(
+        frame_index=0,
+        timestamp_sec=0.0,
+        subject_detected=True,
+        pose_detected=True,
+        upper_body=build_upper_body_skeleton(no_hip_joints, source_format="kinect_v2"),
+    )
+
+    # Under auto mode, provenance honestly distinguishes torso_length vs shoulder_width_fallback
+    auto_with = normalize_frame_landmarks(with_hips, strategy="auto")
+    auto_without = normalize_frame_landmarks(without_hips, strategy="auto")
+    assert auto_with.normalization_method == "torso_length"
+    assert auto_without.normalization_method == "shoulder_width_fallback"
+    assert auto_with.torso_scale != pytest.approx(auto_without.torso_scale)
+
+    # Under shoulder_width cross-dataset mode, upper-body coordinates are IDENTICAL
+    sw_with = normalize_frame_landmarks(with_hips, strategy="shoulder_width")
+    sw_without = normalize_frame_landmarks(without_hips, strategy="shoulder_width")
+    assert sw_with.normalization_method == "shoulder_width"
+    assert sw_without.normalization_method == "shoulder_width"
+    assert sw_with.torso_scale == pytest.approx(sw_without.torso_scale, abs=1e-6)
+    for joint_name in ("head", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow", "left_wrist", "right_wrist"):
+        pa = sw_with.upper_body.joints[joint_name]  # type: ignore[union-attr]
+        pb = sw_without.upper_body.joints[joint_name]  # type: ignore[union-attr]
+        assert pa is not None and pb is not None
+        assert pa.x == pytest.approx(pb.x, abs=1e-6)
+        assert pa.y == pytest.approx(pb.y, abs=1e-6)
+
+    # Missing hips remain None (never fabricated)
+    assert sw_without.upper_body.joints["left_hip"] is None  # type: ignore[union-attr]
+    assert sw_without.upper_body.joints["right_hip"] is None  # type: ignore[union-attr]
+
+    # Strict torso_length mode refuses to substitute shoulder width when hips are missing
+    strict_no_hips = normalize_frame_landmarks(without_hips, strategy="torso_length")
+    assert strict_no_hips.normalized is False
+    assert strict_no_hips.normalization_method == "unavailable_no_hips"

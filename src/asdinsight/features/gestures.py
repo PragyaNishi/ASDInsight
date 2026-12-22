@@ -136,6 +136,26 @@ def _detect_arm_pointing_flags(
     return flags
 
 
+def wrist_elevation_above_shoulder(
+    wrist: LandmarkPoint, shoulder: LandmarkPoint
+) -> float:
+    """Return vertical wrist elevation above shoulder in image y-down coordinates.
+
+    Positive values mean the wrist is ABOVE the shoulder (smaller y); negative values
+    mean the wrist is BELOW the shoulder (larger y).
+    """
+    return float(shoulder.y - wrist.y)
+
+
+def _is_wrist_elevated_above_shoulder(
+    wrist: LandmarkPoint,
+    shoulder: LandmarkPoint,
+    min_elevation_ratio: float,
+) -> bool:
+    """Return True only when wrist sits at least min_elevation_ratio above the shoulder."""
+    return wrist_elevation_above_shoulder(wrist, shoulder) >= min_elevation_ratio
+
+
 def _detect_arm_waving(
     frames: Sequence[FrameLandmarks],
     side: str,
@@ -163,8 +183,10 @@ def _detect_arm_waving(
             wrist_xs.append(None)
             continue
 
-        # In image y-down coordinates, smaller y means higher elevation.
-        is_elevated = wrist.y <= (shoulder.y + config.showing_min_wrist_elevation_ratio)
+        # In image y-down coordinates, smaller y means higher elevation above the shoulder.
+        is_elevated = _is_wrist_elevated_above_shoulder(
+            wrist, shoulder, config.showing_min_wrist_elevation_ratio
+        )
         hand_ok = _is_open_hand(getattr(frame, hand_attr))
         elevated_flags.append(is_elevated and hand_ok)
         wrist_xs.append(wrist.x if (is_elevated and hand_ok) else None)
@@ -244,7 +266,9 @@ def _detect_arm_showing_flags(
             prev_wrist = None
             continue
 
-        elevated = wrist.y <= (shoulder.y + config.showing_min_wrist_elevation_ratio)
+        elevated = _is_wrist_elevated_above_shoulder(
+            wrist, shoulder, config.showing_min_wrist_elevation_ratio
+        )
         # Near horizontal midline in normalized torso frame
         midline_x = ub.torso_center.x if ub.torso_center is not None else shoulder.x
         near_midline = abs(wrist.x - midline_x) <= 0.75

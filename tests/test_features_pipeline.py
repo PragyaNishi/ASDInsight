@@ -125,3 +125,92 @@ def test_pipeline_handles_empty_all_missing_and_low_coverage() -> None:
     assert low_cov_res.success is True
     assert any("below configured threshold" in w.lower() for w in low_cov_res.warnings)
     assert any("no audio-onset cues" in w.lower() for w in low_cov_res.warnings)
+
+
+def test_missingness_distinguishes_core_optional_periodicity_and_conditional_features() -> None:
+    """Task 1 regressions: absent audio/iris/periodicity must not fail core quality gating."""
+    cfg = load_app_config()
+
+    # 1. Valid clip without audio cues (and without iris landmarks)
+    no_audio_frames = []
+    for i in range(60):
+        fr = _make_complete_frame(i, i / 15.0, yaw=4.0 + (2.0 if i % 5 == 0 else 0.0))
+        no_audio_frames.append(fr.model_copy(update={"iris_left_landmarks": [], "iris_right_landmarks": []}))
+    res_no_audio = extract_behavioral_features_from_frames(
+        no_audio_frames, video_id="valid-no-audio", config=cfg, audio_cues=None
+    )
+    assert res_no_audio.success is True
+    assert res_no_audio.features.missing_feature_ratio == pytest.approx(0.0)
+    assert res_no_audio.features.missing_core_feature_count == 0
+    assert res_no_audio.features.missing_core_features == []
+    assert "gaze_head__iris_offset_mean" in res_no_audio.features.optional_unavailable_features
+    assert "response_to_name__mean_response_latency_sec" in res_no_audio.features.conditional_unavailable_features
+    # Original None values are preserved honestly (never fabricated)
+    assert res_no_audio.features.response_to_name["mean_response_latency_sec"] is None
+    assert res_no_audio.features.gaze_head["iris_offset_mean"] is None
+    assert res_no_audio.features.overall_missing_feature_ratio is not None
+    assert res_no_audio.features.overall_missing_feature_ratio > 0.10
+
+    # 2. Valid clip with static / non-periodic wrists (no autocorrelation peaks, no bilateral speed corr)
+    non_periodic_frames = []
+    for i in range(90):
+        fr = _make_complete_frame(i, i / 15.0, yaw=3.0 + (1.0 if i < 45 else -1.0))
+        non_periodic_frames.append(
+            fr.model_copy(
+                update={
+                    "iris_left_landmarks": [],
+                    "iris_right_landmarks": [],
+                }
+            )
+        )
+    res_non_per = extract_behavioral_features_from_frames(
+        non_periodic_frames, video_id="valid-non-periodic", config=cfg, audio_cues=None
+    )
+    assert res_non_per.success is True
+    assert res_non_per.features.missing_feature_ratio <= cfg.inference.max_missing_feature_ratio
+    assert res_non_per.features.missing_core_feature_count == 0
+    assert res_non_per.features.overall_missing_feature_ratio is not None
+    # Worst-case non-periodic clip has >0.25 overall missingness (11/36) yet 0.0 core missingness
+    assert res_non_per.features.overall_missing_feature_ratio > cfg.inference.max_missing_feature_ratio
+    assert res_non_per.features.motor_repetitive["wrist_autocorr_period_sec"] is None
+    assert res_non_per.features.motor_repetitive["head_autocorr_period_sec"] is None
+    assert "motor_repetitive__wrist_autocorr_period_sec" in res_non_per.features.periodicity_unavailable_features
+    assert "motor_repetitive__head_autocorr_period_sec" in res_non_per.features.periodicity_unavailable_features
+
+    # 3. Video with genuinely insufficient core landmarks (pose-only; no face/head pose)
+    pose_only = [
+        _make_complete_frame(i, i / 15.0).model_copy(
+            update={
+                "face_detected": False,
+                "face_landmarks": [],
+                "iris_left_landmarks": [],
+                "iris_right_landmarks": [],
+                "head_pose_euler": None,
+            }
+        )
+        for i in range(30)
+    ]
+    res_pose_only = extract_behavioral_features_from_frames(
+        pose_only, video_id="pose-only-missing-face", config=cfg
+    )
+    assert res_pose_only.features.missing_core_feature_count >= 6
+    assert res_pose_only.features.missing_feature_ratio > cfg.inference.max_missing_feature_ratio
+    assert "gaze_head__gaze_cone_ratio" in res_pose_only.features.missing_core_features
+
+    # 4. Video with excessive missing core features (face-only; no upper-body pose)
+    face_only = [
+        _make_complete_frame(i, i / 15.0).model_copy(
+            update={
+                "pose_detected": False,
+                "upper_body": None,
+            }
+        )
+        for i in range(30)
+    ]
+    res_face_only = extract_behavioral_features_from_frames(
+        face_only, video_id="face-only-missing-pose", config=cfg
+    )
+    assert res_face_only.features.missing_core_feature_count >= 12
+    assert res_face_only.features.missing_feature_ratio > cfg.inference.max_missing_feature_ratio
+    assert "motor_repetitive__wrist_movement_energy" in res_face_only.features.missing_core_features
+    assert "posture_gesture__pointing_count" in res_face_only.features.missing_core_features

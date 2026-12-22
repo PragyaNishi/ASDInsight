@@ -1,0 +1,18 @@
+# Experiment A: MMASD Motor Activity Recognition (NON-DIAGNOSTIC)
+# Uses participant-grouped StratifiedGroupKFold on real local MMASD clips.
+# WARNING: No TD control group exists locally; this task classifies motor activities ONLY.
+
+task: "mmasd_activity"
+dataset_source: "MMASD"
+target_variable: "activity_label"
+recommended_modality: "romp_2d"  # All 11 classes non-empty; 2d_openpose misses frog_pose_fg (10/11).
+normalization_strategy: "shoulder_width"
+base_training_config: "configs/training.yaml"
+candidate_models:
+  - "logistic_regression"
+  - "random_forest"
+  - "svm_rbf"
+limitations:
+  - "Activity recognition only; NOT ASD vs TD diagnosis."
+  - "No typically developing control group in local MMASD release."
+  - "OpenPose lacks frog_pose_fg (0/113 clips) and 202/545 drumming_dr clips."

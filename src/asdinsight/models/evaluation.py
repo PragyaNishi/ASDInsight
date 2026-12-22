@@ -7,11 +7,16 @@ from collections.abc import Sequence
 from typing import Literal
 
 import numpy as np
+from scipy.stats import pearsonr, spearmanr
 from sklearn.metrics import (
+    average_precision_score,
     brier_score_loss,
     confusion_matrix,
     f1_score,
+    mean_absolute_error,
+    mean_squared_error,
     precision_score,
+    r2_score,
     recall_score,
     roc_auc_score,
 )
@@ -22,6 +27,7 @@ from asdinsight.schemas import (
     ModelCandidateResult,
     ModelSelectionReport,
     NormalizedSampleRecord,
+    RegressionMetrics,
     SubgroupMetrics,
 )
 
@@ -66,6 +72,7 @@ def _compute_core_metrics(
     specificity = float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0
     precision = float(precision_score(y_true, y_pred, zero_division=0))
     f1 = float(f1_score(y_true, y_pred, zero_division=0))
+    macro_f1 = float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     if (tp + fn) > 0 and (tn + fp) > 0:
         bal_acc = 0.5 * (sensitivity + specificity)
     elif (tp + fn) > 0:
@@ -76,18 +83,27 @@ def _compute_core_metrics(
     ece = compute_expected_calibration_error(y_true, y_prob)
 
     roc_auc: float | None = None
+    avg_precision: float | None = None
     if len(np.unique(y_true)) >= 2:
         roc_auc = float(roc_auc_score(y_true, y_prob))
+        avg_precision = float(average_precision_score(y_true, y_prob))
 
     return {
         "sensitivity": sensitivity,
+        "recall": sensitivity,
         "specificity": specificity,
         "precision": precision,
         "f1_score": f1,
+        "macro_f1": macro_f1,
         "roc_auc": roc_auc,
+        "average_precision": avg_precision,
         "balanced_accuracy": bal_acc,
         "brier_score": brier,
         "ece": ece,
+        "cm_tn": tn,
+        "cm_fp": fp,
+        "cm_fn": fn,
+        "cm_tp": tp,
     }
 
 
@@ -99,8 +115,14 @@ def compute_evaluation_metrics(
     bootstrap_samples: int = 200,
     confidence_level: float = 0.95,
     random_seed: int = 42,
+    evaluation_scope: Literal[
+        "training",
+        "validation_cv",
+        "held_out_participants",
+        "cross_dataset_lodo",
+    ] = "validation_cv",
 ) -> EvaluationMetrics:
-    """Compute screening metrics, calibration scores, and bootstrap percentile CIs."""
+    """Compute screening metrics, calibration scores, confusion counts, and bootstrap CIs."""
     y_t = np.asarray(y_true, dtype=int)
     y_p = np.clip(np.asarray(y_prob, dtype=np.float64), 0.0, 1.0)
     if len(y_t) != len(y_p) or len(y_t) == 0:
@@ -120,7 +142,7 @@ def compute_evaluation_metrics(
         for _ in range(bootstrap_samples):
             idx = rng.integers(0, n, size=n)
             m = _compute_core_metrics(y_t[idx], y_p[idx], threshold)
-            for k in ("sensitivity", "specificity", "f1_score", "roc_auc"):
+            for k in ("sensitivity", "specificity", "f1_score", "roc_auc", "average_precision"):
                 val = m[k]
                 if val is not None:
                     boot_vals[k].append(float(val))
@@ -136,18 +158,73 @@ def compute_evaluation_metrics(
 
     return EvaluationMetrics(
         sensitivity=float(core["sensitivity"] or 0.0),
+        recall=float(core["recall"] or 0.0),
         specificity=float(core["specificity"] or 0.0),
         precision=float(core["precision"] or 0.0),
         f1_score=float(core["f1_score"] or 0.0),
+        macro_f1=float(core["macro_f1"] or 0.0),
         roc_auc=core["roc_auc"],
+        average_precision=core["average_precision"],
         balanced_accuracy=float(core["balanced_accuracy"] or 0.0),
         brier_score=float(core["brier_score"] or 0.0),
         ece=float(core["ece"] or 0.0),
         threshold_used=float(threshold),
+        confusion_matrix_values={
+            "tn": int(core["cm_tn"] or 0),
+            "fp": int(core["cm_fp"] or 0),
+            "fn": int(core["cm_fn"] or 0),
+            "tp": int(core["cm_tp"] or 0),
+        },
         num_samples=int(len(y_t)),
         positive_count=int(np.sum(y_t == 1)),
         negative_count=int(np.sum(y_t == 0)),
+        evaluation_scope=evaluation_scope,
         bootstrap_cis=bootstrap_cis,
+    )
+
+
+def compute_regression_metrics(
+    y_true: Sequence[float] | np.ndarray,
+    y_pred: Sequence[float] | np.ndarray,
+    *,
+    subject_ids: Sequence[str] | None = None,
+    evaluation_scope: Literal[
+        "training",
+        "validation_cv",
+        "held_out_participants",
+        "cross_dataset_lodo",
+    ] = "validation_cv",
+) -> RegressionMetrics:
+    """Compute MAE, RMSE, R^2, Pearson r, and Spearman rho for continuous-target tasks."""
+    y_t = np.asarray(y_true, dtype=np.float64)
+    y_p = np.asarray(y_pred, dtype=np.float64)
+    if len(y_t) != len(y_p) or len(y_t) == 0:
+        raise ValueError("y_true and y_pred must have identical non-zero lengths.")
+
+    mae = float(mean_absolute_error(y_t, y_p))
+    rmse = float(np.sqrt(mean_squared_error(y_t, y_p)))
+    r2: float | None = None
+    pearson: float | None = None
+    spearman: float | None = None
+
+    if len(y_t) >= 2 and float(np.std(y_t)) > 1e-12:
+        r2 = float(r2_score(y_t, y_p))
+        if float(np.std(y_p)) > 1e-12:
+            p_val = float(pearsonr(y_t, y_p).statistic)
+            s_val = float(spearmanr(y_t, y_p).statistic)
+            pearson = p_val if np.isfinite(p_val) else None
+            spearman = s_val if np.isfinite(s_val) else None
+
+    num_subjects = len(set(subject_ids)) if subject_ids is not None else len(y_t)
+    return RegressionMetrics(
+        mae=mae,
+        rmse=rmse,
+        r2=r2,
+        pearson_r=pearson,
+        spearman_r=spearman,
+        num_samples=int(len(y_t)),
+        num_subjects=int(num_subjects),
+        evaluation_scope=evaluation_scope,
     )
 
 

@@ -64,7 +64,15 @@ class AppMetaConfig(BaseModel):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     temp_dir: Path = Path("tmp")
     reports_dir: Path = Path("reports")
+    database_path: Path = Path("data/state/asdinsight_state.sqlite3")
     temp_file_ttl_hours: int = Field(default=2, ge=1, le=168)
+    allow_public_demo_analysis: bool = False
+    session_cookie_secure: bool = False
+    csrf_enabled: bool = True
+    auth_rate_limit_max_attempts: int = Field(default=10, ge=1, le=500)
+    auth_rate_limit_window_sec: int = Field(default=60, ge=5, le=3600)
+    demo_user_ttl_hours: int = Field(default=24, ge=1, le=720)
+    session_cleanup_interval_sec: int = Field(default=300, ge=10, le=86400)
 
 
 class VideoConfig(BaseModel):

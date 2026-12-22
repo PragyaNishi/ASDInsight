@@ -165,3 +165,59 @@ def test_html_and_pdf_generation_for_scored_and_insufficient_quality(tmp_path: P
     seq_html = generate_screening_report_html(seq_variant)
     assert "INSUFFICIENT QUALITY" in seq_html
     assert "Not Computed" in seq_html
+
+
+def test_pdf_and_html_escape_xml_special_chars_and_preserve_unverified_banner() -> None:
+    """Phase 4 regression: malicious/special XML chars never get stripped or break PDF generation."""
+    import base64
+    import re
+    import zlib
+
+    scored = _sample_scored_result()
+    dangerous_msg = 'blur < 40 & contrast > 10 "quoted" <script>alert(1)</script>'
+    variant = scored.model_copy(
+        update={
+            "report_provenance": "client_supplied_unverified",
+            "model_status_message": dangerous_msg,
+            "warnings": [f"warn: {dangerous_msg}"],
+            "qa_report": scored.qa_report.model_copy(  # type: ignore[union-attr]
+                update={"failure_reasons": [f"fail: {dangerous_msg}"]}
+            ),
+            "explanation": scored.explanation.model_copy(  # type: ignore[union-attr]
+                update={"narrative_summary": f"narr: {dangerous_msg}"}
+            ),
+        }
+    )
+
+    pdf_bytes = generate_screening_report_pdf(variant)
+    assert pdf_bytes.startswith(b"%PDF-")
+
+    # Decompress ASCII85+FlateDecode content streams and reconstruct consecutive (...) Tj text runs
+    # to verify literal text (incl. <script> & >) survived XML escaping without being stripped!
+    chunks: list[str] = []
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\n?endstream", pdf_bytes, flags=re.DOTALL):
+        raw = match.group(1).strip()
+        if not raw.endswith(b"~>"):
+            continue
+        try:
+            decoded = zlib.decompress(base64.a85decode(raw, adobe=True)).decode("latin-1", errors="ignore")
+        except (ValueError, zlib.error):
+            continue
+        # Concatenate literal PDF strings inside each BT...ET block (unescaping \( \) \\).
+        for bt in re.finditer(r"BT\b(.*?)\bET", decoded, flags=re.DOTALL):
+            parts = re.findall(r"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj", bt.group(1))
+            if parts:
+                text = "".join(parts).replace(r"\(", "(").replace(r"\)", ")").replace(r"\\", "\\")
+                chunks.append(text)
+    combined_text = "\n".join(chunks)
+    assert "UNVERIFIED CLIENT-SUPPLIED REPORT" in combined_text
+    assert 'blur < 40 & contrast > 10 "quoted" <script>alert(1)</script>' in combined_text
+    assert 'Status Note: blur < 40 & contrast > 10 "quoted" <script>alert(1)</script>' in combined_text
+    assert 'QA Failures: fail: blur < 40 & contrast > 10 "quoted" <script>alert(1)</script>' in combined_text
+    assert 'narr: blur < 40 & contrast > 10 "quoted" <script>alert(1)</script>' in combined_text
+    assert '- warn: blur < 40 & contrast > 10 "quoted" <script>alert(1)</script>' in combined_text
+
+    html_doc = generate_screening_report_html(variant)
+    assert "UNVERIFIED CLIENT-SUPPLIED REPORT" in html_doc
+    assert "<script>alert(1)</script>" not in html_doc
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_doc

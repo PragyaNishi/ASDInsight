@@ -22,10 +22,11 @@ from asdinsight.schemas import FrameLandmarks, LandmarkPoint, NormalizedSampleRe
 
 
 def _make_experiment_cohort() -> list[NormalizedSampleRecord]:
-    # 12 geometric participants (2 clips each -> 24 samples), no clinical claims.
+    # 18 geometric participants (9 per class, 2 clips each -> 36 samples), no clinical claims.
+    # Sufficient independent participants per class for strict participant-grouped calibration.
     records: list[NormalizedSampleRecord] = []
-    for p_idx in range(12):
-        label = 1 if p_idx >= 6 else 0
+    for p_idx in range(18):
+        label = 1 if p_idx >= 9 else 0
         amp = 0.22 if label == 1 else 0.015
         yaw = 28.0 if label == 1 else 4.0
         for clip_idx in range(2):

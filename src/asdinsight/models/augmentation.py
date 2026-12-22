@@ -88,7 +88,8 @@ def augment_frame_sequence(
 
     # 2. Sample spatial transform once per clip to preserve temporal coherence
     scale = float(rng.uniform(config.scale_min, config.scale_max))
-    angle_rad = math.radians(float(rng.uniform(-config.max_rotation_deg, config.max_rotation_deg)))
+    angle_deg = float(rng.uniform(-config.max_rotation_deg, config.max_rotation_deg))
+    angle_rad = math.radians(angle_deg)
     cos_t = math.cos(angle_rad)
     sin_t = math.sin(angle_rad)
 
@@ -97,6 +98,8 @@ def augment_frame_sequence(
 
     for new_idx, frame in enumerate(cropped):
         new_upper = None
+        new_torso_scale = frame.torso_scale
+        new_norm_method = frame.normalization_method
         if frame.upper_body is not None:
             new_joints: dict[UpperBodyJointName, LandmarkPoint | None] = {}
             for j_name, pt in frame.upper_body.joints.items():
@@ -118,6 +121,26 @@ def augment_frame_sequence(
             new_upper = build_upper_body_skeleton(
                 new_joints, source_format=frame.upper_body.source_format
             )
+            if new_upper.torso_length is not None and new_upper.torso_length > 1e-6:
+                new_torso_scale = float(new_upper.torso_length)
+                new_norm_method = (
+                    f"{frame.normalization_method}+augmented"
+                    if frame.normalization_method
+                    else "augmented"
+                )
+        elif frame.torso_scale is not None:
+            new_torso_scale = float(frame.torso_scale * scale)
+
+        # Keep head_pose_euler geometrically consistent:
+        # - In-plane 2D rotation changes roll by +angle_deg, while yaw/pitch are NOT preserved
+        #   if face landmarks were jittered or rotated out of alignment; invalidate stale Euler
+        #   angles when 2D rotation or jitter is applied to avoid contradictory features.
+        new_head_pose_euler = frame.head_pose_euler
+        if frame.head_pose_euler is not None:
+            if config.jitter_std > 0.0 or abs(angle_deg) > 1e-6:
+                new_head_pose_euler = None
+            else:
+                new_head_pose_euler = dict(frame.head_pose_euler)
 
         augmented.append(
             frame.model_copy(
@@ -173,6 +196,9 @@ def augment_frame_sequence(
                         rng=rng,
                     ),
                     "upper_body": new_upper,
+                    "head_pose_euler": new_head_pose_euler,
+                    "torso_scale": new_torso_scale,
+                    "normalization_method": new_norm_method,
                 }
             )
         )
@@ -211,7 +237,12 @@ def augment_training_records(
                     update={
                         "sample_id": f"{rec.sample_id}__aug{copy_idx + 1}",
                         "frames": aug_frames,
-                        "metadata": {**rec.metadata, "is_augmented": 1},
+                        "metadata": {
+                            **rec.metadata,
+                            "is_augmented": 1,
+                            "parent_sample_id": rec.sample_id,
+                            "parent_subject_id": rec.subject_id,
+                        },
                     }
                 )
             )

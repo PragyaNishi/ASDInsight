@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +27,8 @@ from asdinsight.features.pipeline import extract_behavioral_features_from_frames
 from asdinsight.models.augmentation import augment_training_records
 from asdinsight.models.baselines import (
     MODEL_COMPLEXITY_RANKS,
+    CalibrationSplitError,
+    ParticipantGroupedCalibratedClassifier,
     build_baseline_estimator,
     extract_feature_matrix,
     predict_positive_proba,
@@ -50,6 +54,22 @@ from asdinsight.schemas import (
     Prediction,
     TrainedModelMetadata,
 )
+
+
+class ArtifactIntegrityError(RuntimeError):
+    """Raised when a model bundle fails SHA-256 integrity verification."""
+
+
+class ArtifactCompatibilityError(ValueError):
+    """Raised when a model bundle feature schema does not match runtime config."""
+
+
+def _compute_file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(64 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 @dataclass
@@ -112,16 +132,24 @@ def _build_candidate(
         "extra_trees",
         "hist_gradient_boosting",
     ):
-        est = build_baseline_estimator(
+        base_pipe = build_baseline_estimator(
             model_name,  # type: ignore[arg-type]
             class_weight=m_cfg.class_weight,
             imputation_strategy=m_cfg.imputation_strategy,
             random_seed=seed,
-            calibrate=calibrate,
-            calibration_method=m_cfg.calibration_method,
-            calibration_cv=calibration_cv,
+            calibrate=False,
         )
-        return est, False
+        if calibrate:
+            return (
+                ParticipantGroupedCalibratedClassifier(
+                    estimator=base_pipe,
+                    method=m_cfg.calibration_method,
+                    cv=calibration_cv,
+                    random_seed=seed,
+                ),
+                False,
+            )
+        return base_pipe, False
 
     if model_name == "temporal_cnn_gru":
         return (
@@ -154,12 +182,21 @@ def _can_calibrate(y_train: np.ndarray, requested_cv: int) -> tuple[bool, int]:
     return True, min(requested_cv, min_count)
 
 
-def _score_primary_metric(metrics: Any, primary_metric: str) -> float:
+def _score_primary_metric(metrics: Any, primary_metric: str) -> tuple[float | None, str | None]:
+    """Return (score, invalid_reason) without mixing incomparable metrics across folds."""
     if primary_metric == "roc_auc":
-        return float(metrics.roc_auc if metrics.roc_auc is not None else metrics.balanced_accuracy)
+        if metrics.roc_auc is None:
+            return None, "Single-class validation fold; ROC AUC is undefined."
+        return float(metrics.roc_auc), None
+    if primary_metric == "average_precision":
+        if metrics.average_precision is None:
+            return None, "Single-class validation fold; average precision is undefined."
+        return float(metrics.average_precision), None
     if primary_metric == "balanced_accuracy":
-        return float(metrics.balanced_accuracy)
-    return float(metrics.f1_score)
+        return float(metrics.balanced_accuracy), None
+    if primary_metric == "f1_score":
+        return float(metrics.f1_score), None
+    raise ValueError(f"Unsupported primary_metric: '{primary_metric}'")
 
 
 def run_participant_cv_training(
@@ -170,6 +207,9 @@ def run_participant_cv_training(
     app_config: AppConfig | None = None,
     model_version: str = "0.1.0-cv",
     included_domains: Sequence[str] | None = None,
+    task_name: str = "unspecified_binary_research",
+    dataset_source: str = "unspecified",
+    target_variable: str = "label",
 ) -> ModelBundle:
     """Run participant-level CV training, validation threshold tuning, and 1-SE model selection."""
     t_cfg = training_config or load_training_config()
@@ -232,6 +272,7 @@ def run_participant_cv_training(
         oof_true = np.zeros(len(labeled_records), dtype=int)
         oof_filled = np.zeros(len(labeled_records), dtype=bool)
         fold_scores: list[float] = []
+        invalid_folds: list[dict[str, str | int]] = []
         fold_thresholds: list[float] = []
 
         for fold_idx, split in enumerate(outer_splits):
@@ -266,13 +307,29 @@ def run_participant_cv_training(
                 random_seed=seed + fold_idx,
             )
             y_in_tr = np.asarray([int(r.label) for r in aug_in_tr_records], dtype=int)
+            g_in_tr = [r.subject_id for r in aug_in_tr_records]
+            aug_flags_in_tr = [bool(r.metadata.get("is_augmented")) for r in aug_in_tr_records]
             y_in_val = np.asarray([int(tr_records[i].label) for i in in_val_local], dtype=int)
 
-            cal_ok, cal_cv = _can_calibrate(y_in_tr, m_cfg.calibration_cv)
+            use_cal = m_cfg.calibrate_probabilities and not model_name.startswith("temporal_")
+            if use_cal:
+                subj_per_cls = {
+                    int(c): len({g_in_tr[k] for k, yv in enumerate(y_in_tr) if yv == c})
+                    for c in np.unique(y_in_tr)
+                }
+                if len(subj_per_cls) < 2 or min(subj_per_cls.values()) < 2:
+                    raise CalibrationSplitError(
+                        f"Fold {fold_idx} for '{model_name}' has insufficient independent training "
+                        f"participants per class for participant-grouped calibration: {subj_per_cls}."
+                    )
+                cal_cv = min(m_cfg.calibration_cv, min(subj_per_cls.values()))
+            else:
+                cal_cv = m_cfg.calibration_cv
+
             est, is_seq = _build_candidate(
                 model_name,
                 t_cfg,
-                calibrate=(m_cfg.calibrate_probabilities and cal_ok),
+                calibrate=use_cal,
                 calibration_cv=cal_cv,
             )
 
@@ -301,7 +358,10 @@ def run_participant_cv_training(
                     feature_names=feature_names,
                 )
 
-            est.fit(x_in_tr, y_in_tr)
+            if isinstance(est, ParticipantGroupedCalibratedClassifier):
+                est.fit(x_in_tr, y_in_tr, groups=g_in_tr, is_augmented=aug_flags_in_tr)
+            else:
+                est.fit(x_in_tr, y_in_tr)
             val_probs = predict_positive_proba(est, x_in_val)
             tuned_thr = tune_sensitivity_threshold(
                 y_in_val,
@@ -323,8 +383,20 @@ def run_participant_cv_training(
                 threshold=tuned_thr,
                 bootstrap_samples=0,
                 random_seed=seed,
+                evaluation_scope="validation_cv",
             )
-            fold_scores.append(_score_primary_metric(fold_metrics, m_cfg.primary_metric))
+            f_score, invalid_reason = _score_primary_metric(fold_metrics, m_cfg.primary_metric)
+            if f_score is None:
+                invalid_folds.append(
+                    {"fold_index": fold_idx, "reason": invalid_reason or "invalid_fold"}
+                )
+            else:
+                fold_scores.append(f_score)
+
+        if not fold_scores:
+            raise ValueError(
+                f"Model '{model_name}' had zero valid CV folds for metric '{m_cfg.primary_metric}': {invalid_folds}"
+            )
 
         median_thr = float(np.median(fold_thresholds)) if fold_thresholds else 0.50
         eval_mask = oof_filled
@@ -335,6 +407,7 @@ def run_participant_cv_training(
             bootstrap_samples=m_cfg.selection.bootstrap_samples,
             confidence_level=m_cfg.selection.bootstrap_confidence_level,
             random_seed=seed,
+            evaluation_scope="validation_cv",
         )
         subgroup_list = compute_subgroup_metrics(
             labeled_records,
@@ -347,8 +420,9 @@ def run_participant_cv_training(
         )
 
         mean_cv = float(np.mean(fold_scores))
+        std_cv = float(np.std(fold_scores, ddof=1)) if len(fold_scores) >= 2 else 0.0
         se_cv = (
-            float(np.std(fold_scores, ddof=1) / np.sqrt(len(fold_scores)))
+            float(std_cv / np.sqrt(len(fold_scores)))
             if len(fold_scores) >= 2
             else 0.0
         )
@@ -358,7 +432,9 @@ def run_participant_cv_training(
                 model_name=model_name,
                 complexity_rank=MODEL_COMPLEXITY_RANKS.get(model_name, 5),
                 cv_primary_scores=[float(s) for s in fold_scores],
+                invalid_folds=invalid_folds,
                 mean_cv_score=mean_cv,
+                std_cv_score=std_cv,
                 se_cv_score=se_cv,
                 tuned_threshold=median_thr,
                 oof_metrics=oof_metrics,
@@ -383,11 +459,14 @@ def run_participant_cv_training(
         random_seed=seed,
     )
     y_full = np.asarray([int(r.label) for r in full_aug_records], dtype=int)
+    g_full = [r.subject_id for r in full_aug_records]
+    aug_flags_full = [bool(r.metadata.get("is_augmented")) for r in full_aug_records]
     cal_ok, cal_cv = _can_calibrate(y_full, m_cfg.calibration_cv)
+    final_use_cal = m_cfg.calibrate_probabilities and cal_ok and not selected_name.startswith("temporal_")
     final_est, final_is_seq = _build_candidate(
         selected_name,
         t_cfg,
-        calibrate=(m_cfg.calibrate_probabilities and cal_ok),
+        calibrate=final_use_cal,
         calibration_cv=cal_cv,
     )
 
@@ -403,7 +482,10 @@ def run_participant_cv_training(
             full_feats = _extract_features_for_records(full_aug_records, a_cfg)
         x_full, _ = extract_feature_matrix(full_feats, feature_names=feature_names)
 
-    final_est.fit(x_full, y_full)
+    if isinstance(final_est, ParticipantGroupedCalibratedClassifier):
+        final_est.fit(x_full, y_full, groups=g_full, is_augmented=aug_flags_full)
+    else:
+        final_est.fit(x_full, y_full)
 
     metadata = TrainedModelMetadata(
         model_version=model_version,
@@ -412,7 +494,20 @@ def run_participant_cv_training(
         feature_names=feature_names,
         excluded_domains=excluded_domains,
         decision_threshold=selected_candidate.tuned_threshold,
-        is_calibrated=(m_cfg.calibrate_probabilities and cal_ok and not final_is_seq),
+        is_calibrated=isinstance(final_est, ParticipantGroupedCalibratedClassifier),
+        task_name=task_name,
+        dataset_source=dataset_source,
+        target_variable=target_variable,
+        split_strategy=t_cfg.cross_validation.strategy,
+        training_config_snapshot=t_cfg.model_dump(mode="json"),
+        evaluation_summary={
+            "evaluation_scope": "validation_cv",
+            "primary_metric": m_cfg.primary_metric,
+            "mean_cv_score": selected_candidate.mean_cv_score,
+            "std_cv_score": selected_candidate.std_cv_score,
+            "se_cv_score": selected_candidate.se_cv_score,
+            "invalid_folds": selected_candidate.invalid_folds,
+        },
         selection_report=selection_report,
         disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
     )
@@ -425,26 +520,96 @@ def run_participant_cv_training(
     )
 
 
-def save_model_bundle(bundle: ModelBundle, output_dir: Path | str) -> Path:
-    """Persist a trained ModelBundle and human-readable metadata JSON to disk."""
+def save_model_bundle(
+    bundle: ModelBundle,
+    output_dir: Path | str,
+    *,
+    overwrite: bool = False,
+) -> Path:
+    """Persist a trained ModelBundle, SHA-256 manifest, and metadata JSON with overwrite protection."""
     out_path = Path(output_dir)
+    bundle_file = out_path / "model_bundle.joblib"
+    if bundle_file.exists() and not overwrite:
+        raise FileExistsError(
+            f"Refusing to overwrite existing model artifact '{bundle_file}'. "
+            "Pass overwrite=True or choose a new versioned output directory."
+        )
     out_path.mkdir(parents=True, exist_ok=True)
-    joblib.dump(bundle, out_path / "model_bundle.joblib")
+    joblib.dump(bundle, bundle_file)
+    sha256 = _compute_file_sha256(bundle_file)
+
+    updated_meta = bundle.metadata.model_copy(update={"artifact_sha256": sha256})
+    bundle.metadata = updated_meta
     (out_path / "metadata.json").write_text(
-        bundle.metadata.model_dump_json(indent=2),
+        updated_meta.model_dump_json(indent=2),
+        encoding="utf-8",
+    )
+    (out_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "artifact_file": bundle_file.name,
+                "sha256": sha256,
+                "model_version": updated_meta.model_version,
+                "model_name": updated_meta.model_name,
+                "task_name": updated_meta.task_name,
+                "dataset_source": updated_meta.dataset_source,
+                "target_variable": updated_meta.target_variable,
+                "split_strategy": updated_meta.split_strategy,
+                "feature_schema_version": updated_meta.feature_schema_version,
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
     return out_path
 
 
-def load_model_bundle(bundle_dir: Path | str) -> ModelBundle:
-    """Load a persisted ModelBundle from disk."""
-    bundle_file = Path(bundle_dir) / "model_bundle.joblib"
+def load_model_bundle(
+    bundle_dir: Path | str,
+    *,
+    expected_feature_schema_version: str | None = None,
+    verify_checksum: bool = True,
+    allow_untrusted_no_checksum: bool = False,
+) -> ModelBundle:
+    """Verify SHA-256 integrity BEFORE unpickling and validate feature_schema_version."""
+    b_dir = Path(bundle_dir)
+    bundle_file = b_dir / "model_bundle.joblib"
     if not bundle_file.exists():
         raise FileNotFoundError(f"Model bundle not found: {bundle_file}")
+
+    manifest_file = b_dir / "manifest.json"
+    if verify_checksum:
+        if manifest_file.exists():
+            try:
+                manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+                expected_sha = str(manifest["sha256"])
+            except (json.JSONDecodeError, KeyError, TypeError) as exc:
+                raise ArtifactIntegrityError(
+                    f"Invalid manifest.json for artifact '{b_dir}': {exc}"
+                ) from exc
+            actual_sha = _compute_file_sha256(bundle_file)
+            if actual_sha != expected_sha:
+                raise ArtifactIntegrityError(
+                    f"Artifact integrity check failed for '{bundle_file}': "
+                    f"expected SHA-256 {expected_sha}, got {actual_sha}."
+                )
+        elif not allow_untrusted_no_checksum:
+            raise ArtifactIntegrityError(
+                f"Refusing to load untrusted joblib artifact '{bundle_file}' without manifest.json SHA-256 checksum."
+            )
+
     bundle = joblib.load(bundle_file)
     if not isinstance(bundle, ModelBundle):
         raise TypeError("Loaded artifact is not a valid ModelBundle instance.")
+
+    if (
+        expected_feature_schema_version is not None
+        and bundle.metadata.feature_schema_version != expected_feature_schema_version
+    ):
+        raise ArtifactCompatibilityError(
+            f"Model feature_schema_version '{bundle.metadata.feature_schema_version}' is "
+            f"incompatible with runtime schema '{expected_feature_schema_version}'."
+        )
     return bundle
 
 

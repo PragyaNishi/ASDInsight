@@ -15,6 +15,7 @@
   let selectedVideoFile = null;
   let previewObjectUrl = null;
   let currentResult = null;
+  let researchActivityStatus = null;
 
   const authPage = document.getElementById("authPage");
   const appShell = document.getElementById("appShell");
@@ -73,8 +74,33 @@
     el.textContent = "";
   }
 
+  function getCookie(name) {
+    const prefix = `${name}=`;
+    const parts = (document.cookie || "").split(";");
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      }
+    }
+    return "";
+  }
+
+  function isStateChangingMethod(method) {
+    const upper = String(method || "GET").toUpperCase();
+    return upper === "POST" || upper === "PUT" || upper === "PATCH" || upper === "DELETE";
+  }
+
   async function apiJson(url, options = {}) {
-    const resp = await fetch(url, { credentials: "same-origin", ...options });
+    const method = (options.method || "GET").toUpperCase();
+    const headers = { ...(options.headers || {}) };
+    if (isStateChangingMethod(method)) {
+      const csrf = getCookie("asdinsight_csrf");
+      if (csrf && !("X-CSRF-Token" in headers) && !("x-csrf-token" in headers)) {
+        headers["X-CSRF-Token"] = csrf;
+      }
+    }
+    const resp = await fetch(url, { credentials: "same-origin", ...options, headers });
     const text = await resp.text();
     let payload = {};
     try {
@@ -196,14 +222,119 @@
     }
   });
 
+  function clearResultsViewDom() {
+    currentResult = null;
+    document.getElementById("resultsDashboardContent").hidden = true;
+    document.getElementById("noResultPlaceholder").hidden = false;
+    [
+      "resOverviewTable",
+      "resStagesList",
+      "resXaiContent",
+      "resGazeContent",
+      "resHeadBodyContent",
+      "resRepetitiveContent",
+      "resGestureContent",
+      "resRtnAffectContent",
+      "resWarningsList",
+      "resSkeletonSvg",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    });
+    document.getElementById("resOverviewLine").textContent = "—";
+    document.getElementById("resSkeletonCaption").textContent = "Upper-body pose coverage";
+    document.getElementById("resMlScoreRow").hidden = true;
+    document.getElementById("resDownloadPdfBtn").href = "#";
+    document.getElementById("resDownloadHtmlBtn").href = "#";
+    document.getElementById("resDownloadJsonBtn").href = "#";
+  }
+
+  function clearSensitiveClientState() {
+    currentUser = null;
+    clearSelectedVideo();
+    clearResultsViewDom();
+
+    // Clear auth & settings fields and reset password visibility
+    authFullName.value = "";
+    authEmail.value = "";
+    authPassword.value = "";
+    authPassword.type = "password";
+    togglePasswordBtn.setAttribute("aria-pressed", "false");
+    togglePasswordBtn.setAttribute("aria-label", "Show password");
+    eyeIconOpen.hidden = false;
+    eyeIconClosed.hidden = true;
+
+    document.getElementById("setFullName").value = "";
+    document.getElementById("setEmail").value = "";
+    document.getElementById("audioCuesField").value = "";
+    document.getElementById("skeletonJsonField").value = "";
+
+    // Reset header user pill
+    document.getElementById("userInitialsBadge").textContent = "--";
+    document.getElementById("userNameText").textContent = "User";
+    document.getElementById("userAuthModeText").textContent = "Signed Out";
+
+    // Clear dashboard KPIs and cached lists
+    document.getElementById("welcomeUserHeading").textContent = "Welcome to ASDInsight";
+    document.getElementById("dashTotalAnalyses").textContent = "0";
+    document.getElementById("dashRecentCount").textContent = "0";
+    document.getElementById("dashDatasetCount").textContent = "—";
+    document.getElementById("dashModelDetail").textContent = "Sign in to view pipeline status.";
+    document.getElementById("dashRecentList").innerHTML = "";
+    document.getElementById("reportsTableWrap").innerHTML = "";
+    document.getElementById("datasetsCardsGrid").innerHTML = "";
+    document.getElementById("preQaMetricsGrid").innerHTML = "";
+    document.getElementById("preQaWarningsList").innerHTML = "";
+    document.getElementById("processingStageList").innerHTML = "";
+    document.getElementById("processingStepperBox").hidden = true;
+    document.getElementById("processingSpinnerRow").hidden = true;
+
+    // Clear isolated MMASD research activity-recognition state
+    researchActivityStatus = null;
+    document.getElementById("raAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
+    document.getElementById("raModelStatusPill").textContent = "Activity Model: Signed Out";
+    document.getElementById("raModelStatusPill").className = "status-pill pill-outline";
+    document.getElementById("raStatusMessage").textContent = "Sign in to check research artifact status.";
+    document.getElementById("raMetadataGrid").innerHTML = "";
+    document.getElementById("raMetadataGrid").hidden = true;
+    document.getElementById("raLimitationsList").innerHTML = "";
+    document.getElementById("raReportSelect").innerHTML = '<option value="">— Paste 27-feature JSON below instead —</option>';
+    document.getElementById("raFeaturesInput").value = "";
+    document.getElementById("raLoadTemplateBtn").disabled = true;
+    document.getElementById("raPredictBtn").disabled = true;
+    document.getElementById("researchActivityResultBox").hidden = true;
+    document.getElementById("raPredictionMetaGrid").innerHTML = "";
+    document.getElementById("raInputQualityBox").textContent = "";
+    document.getElementById("raProbabilitiesWrap").innerHTML = "";
+    document.getElementById("raPredictionWarnings").innerHTML = "";
+    hideBanner(document.getElementById("researchActivityFeedback"));
+
+    hideBanner(document.getElementById("dashboardFeedback"));
+    hideBanner(document.getElementById("reportsFeedback"));
+    hideBanner(document.getElementById("settingsFeedback"));
+    hideBanner(videoUploadFeedback);
+  }
+
+  function handleAuthExpired(err) {
+    if (err && err.status === 401) {
+      clearSensitiveClientState();
+      appShell.hidden = true;
+      authPage.hidden = false;
+      setAuthMode("signin");
+      showBanner(authFeedback, "Your session has expired. Please sign in again.");
+      return true;
+    }
+    return false;
+  }
+
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     try {
       await apiJson("/api/v1/auth/logout", { method: "POST" });
     } catch {
-      // Clear local UI state regardless
+      // Clear local UI state regardless of network outcome
     }
-    currentUser = null;
-    currentResult = null;
+    clearSensitiveClientState();
+    setAuthMode("signin");
     appShell.hidden = true;
     authPage.hidden = false;
     hideBanner(authFeedback);
@@ -313,12 +444,187 @@
           b.addEventListener("click", () => openReportById(b.dataset.id));
         });
       }
+
+      // Populate optional saved-report selector for the isolated research activity workflow
+      const raSel = document.getElementById("raReportSelect");
+      const prevVal = raSel.value;
+      raSel.innerHTML = '<option value="">— Paste 27-feature JSON below instead —</option>' +
+        (data.recent_reports || []).map((r) => (
+          `<option value="${esc(r.analysis_id)}">${esc(r.source_filename || r.analysis_id)} (${esc(r.analysis_id)})</option>`
+        )).join("");
+      if (prevVal && (data.recent_reports || []).some((r) => r.analysis_id === prevVal)) {
+        raSel.value = prevVal;
+      }
+
+      // Independently fetch isolated MMASD research activity-recognition status
+      await loadResearchActivityStatus();
     } catch (err) {
-      if (err.status === 401) {
-        appShell.hidden = true;
-        authPage.hidden = false;
+      if (!handleAuthExpired(err)) {
+        showBanner(document.getElementById("dashboardFeedback"), `Could not load dashboard: ${err.message}`);
       }
     }
+  }
+
+  // ---------------- ISOLATED MMASD RESEARCH ACTIVITY RECOGNITION ----------------
+
+  async function loadResearchActivityStatus() {
+    const asdPill = document.getElementById("raAsdStatusPill");
+    const modelPill = document.getElementById("raModelStatusPill");
+    const msgEl = document.getElementById("raStatusMessage");
+    const metaGrid = document.getElementById("raMetadataGrid");
+    const limList = document.getElementById("raLimitationsList");
+    const discEl = document.getElementById("raDisclaimerText");
+    const tmplBtn = document.getElementById("raLoadTemplateBtn");
+    const predBtn = document.getElementById("raPredictBtn");
+
+    try {
+      const st = await apiJson("/api/v1/research/activity/status");
+      researchActivityStatus = st;
+      asdPill.textContent = st.asd_diagnostic_model_status === "unavailable"
+        ? "ASD Diagnostic Model: Unavailable"
+        : "ASD Diagnostic Model: Loaded";
+      asdPill.className = `status-pill ${st.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+
+      if (st.available) {
+        modelPill.textContent = "Activity Model: Experimental Ready";
+        modelPill.className = "status-pill pill-seafoam";
+      } else {
+        modelPill.textContent = `Activity Model: Unavailable (${st.status})`;
+        modelPill.className = "status-pill pill-danger";
+      }
+
+      msgEl.textContent = st.status_message;
+      discEl.textContent = st.disclaimer;
+      limList.innerHTML = (st.limitations || []).map((l) => `<li>${esc(l)}</li>`).join("");
+
+      if (st.available && st.provenance) {
+        const prov = st.provenance;
+        const ev = prov.evaluation_summary || {};
+        const chips = [
+          ["Model / Task", `${prov.model_name} · ${prov.task_name}`],
+          ["Dataset / Modality", `${prov.dataset_source} · ${prov.modality}`],
+          ["Artifact ID", prov.artifact_id],
+          ["Classes / Features", `${(st.classes || []).length} classes · ${st.expected_feature_count} features`],
+          ["OOF Macro-F1", ev.oof_macro_f1 !== null && ev.oof_macro_f1 !== undefined ? Number(ev.oof_macro_f1).toFixed(4) : "N/A"],
+          ["Train Macro-F1", ev.training_macro_f1_mean !== null && ev.training_macro_f1_mean !== undefined ? Number(ev.training_macro_f1_mean).toFixed(4) : "N/A"],
+          ["CV Macro-F1", ev.cv_macro_f1_mean !== null && ev.cv_macro_f1_mean !== undefined ? `${Number(ev.cv_macro_f1_mean).toFixed(4)} ± ${Number(ev.cv_macro_f1_std || 0).toFixed(4)}` : "N/A"],
+          ["Schema Version", prov.feature_schema_version],
+        ];
+        metaGrid.innerHTML = chips
+          .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+          .join("");
+        metaGrid.hidden = false;
+        tmplBtn.disabled = false;
+        predBtn.disabled = false;
+      } else {
+        metaGrid.innerHTML = "";
+        metaGrid.hidden = true;
+        tmplBtn.disabled = true;
+        predBtn.disabled = true;
+      }
+    } catch (err) {
+      if (handleAuthExpired(err)) return;
+      researchActivityStatus = null;
+      modelPill.textContent = "Activity Model: Status Unavailable";
+      modelPill.className = "status-pill pill-danger";
+      msgEl.textContent = `Could not inspect research model status: ${err.message}`;
+      metaGrid.hidden = true;
+      tmplBtn.disabled = true;
+      predBtn.disabled = true;
+    }
+  }
+
+  document.getElementById("raLoadTemplateBtn").addEventListener("click", () => {
+    if (!researchActivityStatus || !researchActivityStatus.expected_feature_names) return;
+    const obj = {};
+    for (const key of researchActivityStatus.expected_feature_names) {
+      obj[key] = null;
+    }
+    document.getElementById("raReportSelect").value = "";
+    document.getElementById("raFeaturesInput").value = JSON.stringify(obj, null, 2);
+  });
+
+  document.getElementById("researchActivityForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fb = document.getElementById("researchActivityFeedback");
+    const resBox = document.getElementById("researchActivityResultBox");
+    const btn = document.getElementById("raPredictBtn");
+    hideBanner(fb);
+    resBox.hidden = true;
+
+    const selectedReportId = document.getElementById("raReportSelect").value.trim();
+    const rawJson = document.getElementById("raFeaturesInput").value.trim();
+    let payload;
+    if (selectedReportId) {
+      payload = { analysis_id: selectedReportId };
+    } else if (rawJson) {
+      try {
+        const parsed = JSON.parse(rawJson);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Expected a JSON object mapping feature names to numeric values or null.");
+        }
+        payload = { features: parsed };
+      } catch (err) {
+        showBanner(fb, `Invalid feature JSON: ${err.message}`);
+        return;
+      }
+    } else {
+      showBanner(fb, "Select a saved analysis report or paste a structured 27-feature JSON payload first.");
+      return;
+    }
+
+    btn.disabled = true;
+    try {
+      const pred = await apiJson("/api/v1/research/activity/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      renderResearchActivityPrediction(pred);
+    } catch (err) {
+      if (!handleAuthExpired(err)) {
+        showBanner(fb, `Activity prediction unavailable: ${err.message}`);
+      }
+    } finally {
+      btn.disabled = !(researchActivityStatus && researchActivityStatus.available);
+    }
+  });
+
+  function renderResearchActivityPrediction(pred) {
+    const resBox = document.getElementById("researchActivityResultBox");
+    document.getElementById("raPredictedHeading").textContent =
+      `Predicted Activity: ${pred.predicted_class_label} (${pred.predicted_class})`;
+
+    const iq = pred.input_quality;
+    const prov = pred.provenance;
+    const metaChips = [
+      ["Predicted Class", pred.predicted_class_label],
+      ["Model Class Prob.", Number(pred.top_probability).toFixed(4)],
+      ["Input Quality", `${iq.finite_feature_count}/${iq.expected_feature_count} finite (${iq.quality_status})`],
+      ["Imputed Features", String(iq.imputed_feature_count)],
+      ["Provenance", `${prov.dataset_source} · ${prov.model_version}`],
+      ["Artifact ID", prov.artifact_id],
+    ];
+    document.getElementById("raPredictionMetaGrid").innerHTML = metaChips
+      .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+      .join("");
+    document.getElementById("raInputQualityBox").textContent = iq.quality_note;
+
+    const probs = pred.class_probabilities || [];
+    document.getElementById("raProbabilitiesWrap").innerHTML = probs.map((p) => {
+      const pct = Math.min(100, Math.round(Number(p.probability) * 100));
+      return `
+        <div class="bar-row">
+          <span>${esc(p.display_label)}</span>
+          <div class="bar-track"><div class="${p.class_name === pred.predicted_class ? "bar-pos" : "bar-neg"}" style="width:${pct}%"></div></div>
+          <strong>${Number(p.probability).toFixed(4)}</strong>
+        </div>`;
+    }).join("");
+
+    document.getElementById("raPredictionWarnings").innerHTML = (pred.warnings || [])
+      .map((w) => `<li>${esc(w)}</li>`)
+      .join("");
+    resBox.hidden = false;
   }
 
   // ---------------- VIDEO UPLOAD, QA & STAGE PROGRESS ----------------
@@ -415,7 +721,9 @@
       });
       renderPreQaResult(qaRes);
     } catch (err) {
-      showBanner(videoUploadFeedback, `Quality check failed: ${err.message}`);
+      if (!handleAuthExpired(err)) {
+        showBanner(videoUploadFeedback, `Quality check failed: ${err.message}`);
+      }
     } finally {
       quickQaBtn.disabled = false;
       quickQaBtn.textContent = "Run Video Quality Check";
@@ -449,13 +757,16 @@
       : "<li>Technical video quality checks passed. Proceed to full behavioral landmark analysis for face/pose visibility checks.</li>";
   }
 
-  function setStepperProgress(activeIndex, status = "active") {
-    const items = document.querySelectorAll("#processingStageList li");
-    items.forEach((li, idx) => {
-      li.className = "";
-      if (idx < activeIndex) li.classList.add("stage-done");
-      else if (idx === activeIndex) li.classList.add(`stage-${status}`);
-    });
+  function renderActualStages(stages) {
+    const listEl = document.getElementById("processingStageList");
+    if (!stages || !stages.length) {
+      listEl.innerHTML = "";
+      return;
+    }
+    listEl.innerHTML = stages.map((s, idx) => {
+      const cls = s.status === "completed" ? "stage-done" : (s.status === "failed" ? "stage-failed" : "");
+      return `<li class="${cls}"><span>${idx + 1}.</span> ${esc(s.label)} — <strong>${esc(s.status.toUpperCase())}</strong> (${Number(s.duration_ms || 0).toFixed(1)} ms)</li>`;
+    }).join("");
   }
 
   function uploadVideoWithProgress(formData) {
@@ -463,29 +774,29 @@
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/v1/analyze/video");
       xhr.withCredentials = true;
+      const csrf = getCookie("asdinsight_csrf");
+      if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
 
-      let stageTicker = null;
-      let visualStep = 1;
+      const badge = document.getElementById("uploadPctBadge");
+      const statusNote = document.getElementById("processingStatusNote");
+      const spinnerRow = document.getElementById("processingSpinnerRow");
 
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable) {
           const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
-          document.getElementById("uploadPctBadge").textContent = `${pct}% uploaded`;
-          if (pct >= 100 && !stageTicker) {
-            document.getElementById("uploadPctBadge").textContent = "Processing backend...";
-            setStepperProgress(1, "active");
-            stageTicker = window.setInterval(() => {
-              if (visualStep < 5) {
-                visualStep += 1;
-                setStepperProgress(visualStep, "active");
-              }
-            }, 900);
+          badge.textContent = pct < 100 ? `${pct}% uploaded` : "Processing on server";
+          if (pct < 100) {
+            statusNote.textContent = `Uploading video bytes (${pct}%)...`;
+            spinnerRow.hidden = true;
+          } else {
+            statusNote.textContent = "Upload finished. Awaiting real backend pipeline completion...";
+            spinnerRow.hidden = false;
           }
         }
       };
 
       xhr.onload = () => {
-        if (stageTicker) window.clearInterval(stageTicker);
+        spinnerRow.hidden = true;
         let parsed = {};
         try {
           parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
@@ -495,12 +806,14 @@
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(parsed);
         } else {
-          reject(new Error(parsed.detail || `Server returned HTTP ${xhr.status}`));
+          const err = new Error(parsed.detail || `Server returned HTTP ${xhr.status}`);
+          err.status = xhr.status;
+          reject(err);
         }
       };
 
       xhr.onerror = () => {
-        if (stageTicker) window.clearInterval(stageTicker);
+        spinnerRow.hidden = true;
         reject(new Error("Network error while communicating with analysis backend."));
       };
 
@@ -516,7 +829,9 @@
     }
     hideBanner(videoUploadFeedback);
     processingStepperBox.hidden = false;
-    setStepperProgress(0, "active");
+    document.getElementById("processingStageList").innerHTML = "";
+    document.getElementById("processingStatusNote").textContent = "Starting upload...";
+    document.getElementById("processingSpinnerRow").hidden = true;
     document.getElementById("uploadPctBadge").textContent = "0%";
     quickQaBtn.disabled = true;
     startAnalysisBtn.disabled = true;
@@ -528,12 +843,15 @@
       if (cuesRaw) fd.append("audio_cues_json", cuesRaw);
 
       const result = await uploadVideoWithProgress(fd);
-      setStepperProgress(7, "done");
+      document.getElementById("processingStatusNote").textContent = "Backend pipeline completed. Actual stage outcomes:";
+      renderActualStages(result.processing_stages || []);
       document.getElementById("uploadPctBadge").textContent = "Completed";
       renderAnalysisResult(result);
       navigateTo("resultsView");
     } catch (err) {
-      setStepperProgress(1, "failed");
+      if (handleAuthExpired(err)) return;
+      document.getElementById("processingSpinnerRow").hidden = true;
+      document.getElementById("processingStatusNote").textContent = "Processing did not complete.";
       document.getElementById("uploadPctBadge").textContent = "Failed";
       showBanner(videoUploadFeedback, `Analysis failed cleanly: ${err.message}`);
     } finally {
@@ -621,7 +939,9 @@
       renderAnalysisResult(result);
       navigateTo("resultsView");
     } catch (err) {
-      showBanner(videoUploadFeedback, `Skeleton analysis failed: ${err.message}`);
+      if (!handleAuthExpired(err)) {
+        showBanner(videoUploadFeedback, `Skeleton analysis failed: ${err.message}`);
+      }
     } finally {
       btn.disabled = false;
     }
@@ -864,13 +1184,17 @@
       : "<li class='muted'>No pipeline warnings raised.</li>";
   }
 
-  async function openReportById(analysisId) {
+  async function openReportById(analysisId, feedbackEl = null) {
+    const targetFb = feedbackEl || document.getElementById("reportsFeedback");
+    if (targetFb) hideBanner(targetFb);
     try {
       const data = await apiJson(`/api/v1/reports/${encodeURIComponent(analysisId)}`);
       renderAnalysisResult(data);
       navigateTo("resultsView");
     } catch (err) {
-      alert(`Could not load report: ${err.message}`);
+      if (!handleAuthExpired(err) && targetFb) {
+        showBanner(targetFb, `Could not load report: ${err.message}`);
+      }
     }
   }
 
@@ -881,16 +1205,30 @@
     try {
       const datasets = await apiJson("/api/v1/datasets");
       grid.innerHTML = datasets.map((d) => {
-        const badgeText = d.integration_status === "integrated"
-          ? "Local Data Integrated"
-          : (d.integration_status === "partial_metadata_only" ? "Annotations Locally" : "Not Present Locally");
+        const statusLabelMap = {
+          available_usable: "Available (Usable Labels)",
+          missing_annotations: "Available (No ASD Labels)",
+          metadata_only: "Metadata Only",
+          empty_directory: "Empty Directory",
+          not_available_locally: "Not Available Locally",
+          requires_external_authorisation: "Requires External Auth",
+        };
+        const badgeText = statusLabelMap[d.availability_status] || d.integration_status;
         const pillClass = d.available_on_disk ? "pill-seafoam" : "pill-warn";
+        const countBits = [
+          `Files: ${d.local_file_count ?? d.local_item_count}`,
+          d.local_record_count !== null && d.local_record_count !== undefined ? `Records: ${d.local_record_count}` : null,
+          d.local_session_count !== null && d.local_session_count !== undefined ? `Sessions: ${d.local_session_count}` : null,
+          d.local_participant_count !== null && d.local_participant_count !== undefined ? `Participants: ${d.local_participant_count}` : "Participants: Unverified",
+        ].filter(Boolean).join(" · ");
         return `
           <article class="card dataset-card">
             <div class="dataset-card-head">
               <h3>${esc(d.display_name)}</h3>
               <span class="status-pill ${pillClass}">${esc(badgeText)}</span>
             </div>
+            <p class="small"><strong>Local Counts:</strong> ${esc(countBits)}</p>
+            ${d.count_notes ? `<p class="small muted">${esc(d.count_notes)}</p>` : ""}
             <p class="small"><strong>Purpose:</strong> ${esc(d.purpose)}</p>
             <p class="small"><strong>Behavioral Info:</strong> ${esc(d.modalities)}</p>
             <p class="small"><strong>Annotations / Labels:</strong> ${esc(d.annotations_scope)}</p>
@@ -900,12 +1238,16 @@
         `;
       }).join("");
     } catch (err) {
-      grid.innerHTML = `<div class="card"><p class="muted">${esc(err.message)}</p></div>`;
+      if (!handleAuthExpired(err)) {
+        grid.innerHTML = `<div class="card"><p class="muted">${esc(err.message)}</p></div>`;
+      }
     }
   }
 
   async function loadPreviousReports() {
     const wrap = document.getElementById("reportsTableWrap");
+    const fb = document.getElementById("reportsFeedback");
+    hideBanner(fb);
     try {
       const items = await apiJson("/api/v1/reports");
       if (!items.length) {
@@ -943,17 +1285,32 @@
         </table>
       `;
       wrap.querySelectorAll(".view-rep-btn").forEach((b) => {
-        b.addEventListener("click", () => openReportById(b.dataset.id));
+        b.addEventListener("click", () => openReportById(b.dataset.id, fb));
       });
       wrap.querySelectorAll(".del-rep-btn").forEach((b) => {
         b.addEventListener("click", async () => {
-          await apiJson(`/api/v1/reports/${encodeURIComponent(b.dataset.id)}`, { method: "DELETE" });
-          await loadPreviousReports();
-          await loadDashboard();
+          b.disabled = true;
+          hideBanner(fb);
+          try {
+            const deletedId = b.dataset.id;
+            await apiJson(`/api/v1/reports/${encodeURIComponent(deletedId)}`, { method: "DELETE" });
+            if (currentResult && currentResult.analysis_id === deletedId) {
+              clearResultsViewDom();
+            }
+            showBanner(fb, `Deleted report '${deletedId}'.`, false);
+            await loadPreviousReports();
+            await loadDashboard();
+          } catch (err) {
+            if (handleAuthExpired(err)) return;
+            b.disabled = false;
+            showBanner(fb, `Could not delete report: ${err.message}`);
+          }
         });
       });
     } catch (err) {
-      wrap.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+      if (!handleAuthExpired(err)) {
+        wrap.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+      }
     }
   }
 
@@ -979,7 +1336,9 @@
       document.getElementById("userNameText").textContent = updated.full_name;
       showBanner(fb, "Settings saved.", false);
     } catch (err) {
-      showBanner(fb, err.message);
+      if (!handleAuthExpired(err)) {
+        showBanner(fb, err.message);
+      }
     }
   });
 
@@ -987,10 +1346,13 @@
     const fb = document.getElementById("settingsFeedback");
     try {
       const res = await apiJson("/api/v1/reports", { method: "DELETE" });
+      clearResultsViewDom();
       showBanner(fb, `Removed ${res.deleted_count} saved report(s) from your account.`, false);
       loadDashboard();
     } catch (err) {
-      showBanner(fb, err.message);
+      if (!handleAuthExpired(err)) {
+        showBanner(fb, err.message);
+      }
     }
   });
 

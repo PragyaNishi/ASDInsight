@@ -455,3 +455,79 @@ def test_dream_v12_column_major_layout_skips_schema_and_maps_ados_gaze(tmp_path:
     assert metrics.per_joint_availability["right_hip"] == 0.0
     assert metrics.per_joint_availability["left_shoulder"] == 1.0
     assert metrics.mean_joint_availability == pytest.approx(7.0 / 9.0, abs=0.05)
+
+
+def test_empty_directories_and_unparseable_folders_report_unavailable(tmp_path: Path) -> None:
+    """Task 2 regression: empty directories (incl. MMDB_RTN) must never report available_on_disk=True."""
+    from asdinsight.data.adapters import inspect_dataset_directory
+
+    for source in DATASET_LIMITS_REGISTRY:
+        empty_dir = tmp_path / f"empty_{source}"
+        empty_dir.mkdir()
+        report = load_dataset_source(source, empty_dir)
+        assert report.available_on_disk is False
+        assert report.availability_status == "empty_directory"
+        assert report.file_count == 0
+        assert report.num_records == 0
+        assert report.has_diagnostic_labels is False
+
+        info = inspect_dataset_directory(source, empty_dir)
+        assert info["available_on_disk"] is False
+        assert info["availability_status"] == "empty_directory"
+        assert info["local_file_count"] == 0
+        assert info["integration_status"] == "not_present_locally"
+
+    # Folder containing only unrelated files must report unavailable with honest file_count
+    junk_dir = tmp_path / "junk_mmdb"
+    junk_dir.mkdir()
+    (junk_dir / "README.txt").write_text("placeholder", encoding="utf-8")
+    mmdb_rep = load_mmdb_rtn(junk_dir)
+    assert mmdb_rep.available_on_disk is False
+    assert mmdb_rep.file_count == 1
+    assert mmdb_rep.num_records == 0
+    assert mmdb_rep.availability_status == "requires_external_authorisation"
+
+    # Missing MMDB_RTN reports requires_external_authorisation
+    missing_mmdb = load_mmdb_rtn(tmp_path / "absent_mmdb")
+    assert missing_mmdb.available_on_disk is False
+    assert missing_mmdb.availability_status == "requires_external_authorisation"
+
+
+def test_inspect_dataset_directory_distinguishes_files_clips_sessions_and_participants(tmp_path: Path) -> None:
+    from asdinsight.data.adapters import inspect_dataset_directory
+
+    # SSBD: 2 XML files? 1 XML with 2 behavior records -> 1 file, 2 records, 1 session/video, participant=None (proxy)
+    ssbd_dir = tmp_path / "ssbd"
+    ann_dir = ssbd_dir / "Annotations"
+    ann_dir.mkdir(parents=True)
+    (ann_dir / "v_Spinning_01.xml").write_text(
+        '<video id="v_Spinning_01"><behaviours>'
+        '<behaviour id="b_01"><category>spinning</category><time>0001:0005</time></behaviour>'
+        '<behaviour id="b_02"><category>spinning</category><time>0010:0015</time></behaviour>'
+        "</behaviours></video>",
+        encoding="utf-8",
+    )
+    ssbd_info = inspect_dataset_directory("SSBD", ssbd_dir)
+    assert ssbd_info["available_on_disk"] is True
+    assert ssbd_info["availability_status"] == "metadata_only"
+    assert ssbd_info["integration_status"] == "partial_metadata_only"
+    assert ssbd_info["local_file_count"] == 1
+    assert ssbd_info["local_record_count"] == 2
+    assert ssbd_info["local_session_count"] == 1
+    assert ssbd_info["local_participant_count"] is None
+    assert ssbd_info["has_diagnostic_labels"] is False
+
+    # DREAM: 2 session JSONs across 2 user dirs + 1 schema JSON ignored
+    dream_dir = tmp_path / "dream"
+    (dream_dir / "dataset" / "User 1").mkdir(parents=True)
+    (dream_dir / "dataset" / "User 2").mkdir(parents=True)
+    (dream_dir / "dream.1.2.json").write_text("{}", encoding="utf-8")
+    (dream_dir / "dataset" / "User 1" / "u1_s1.json").write_text("{}", encoding="utf-8")
+    (dream_dir / "dataset" / "User 2" / "u2_s1.json").write_text("{}", encoding="utf-8")
+    dream_info = inspect_dataset_directory("DREAM", dream_dir)
+    assert dream_info["available_on_disk"] is True
+    assert dream_info["availability_status"] == "missing_annotations"
+    assert dream_info["local_file_count"] == 3
+    assert dream_info["local_session_count"] == 2
+    assert dream_info["local_participant_count"] == 2
+    assert dream_info["has_diagnostic_labels"] is False

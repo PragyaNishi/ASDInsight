@@ -118,6 +118,19 @@ def euclidean_distance_2d(a: LandmarkPoint, b: LandmarkPoint) -> float:
     return math.hypot(a.x - b.x, a.y - b.y)
 
 
+def compute_shoulder_geometry(
+    joints: dict[UpperBodyJointName, LandmarkPoint | None],
+) -> tuple[LandmarkPoint | None, float | None]:
+    """Compute shoulder midpoint and inter-shoulder width for hip-independent cross-dataset scaling."""
+    ls = joints.get("left_shoulder")
+    rs = joints.get("right_shoulder")
+    shoulder_pts = [p for p in (ls, rs) if p is not None]
+    shoulder_mid = _midpoint(shoulder_pts)
+    if ls is not None and rs is not None:
+        return shoulder_mid, euclidean_distance_2d(ls, rs)
+    return shoulder_mid, None
+
+
 def compute_torso_geometry(
     joints: dict[UpperBodyJointName, LandmarkPoint | None],
 ) -> tuple[LandmarkPoint | None, float | None]:
@@ -127,10 +140,8 @@ def compute_torso_geometry(
     lh = joints.get("left_hip")
     rh = joints.get("right_hip")
 
-    shoulder_pts = [p for p in (ls, rs) if p is not None]
+    shoulder_mid, shoulder_width = compute_shoulder_geometry(joints)
     hip_pts = [p for p in (lh, rh) if p is not None]
-
-    shoulder_mid = _midpoint(shoulder_pts)
     hip_mid = _midpoint(hip_pts)
 
     if shoulder_mid is not None and hip_mid is not None:
@@ -138,9 +149,9 @@ def compute_torso_geometry(
         torso_length = euclidean_distance_2d(shoulder_mid, hip_mid)
         return torso_center, torso_length
 
-    if ls is not None and rs is not None:
-        # Fallback when hips are out of frame in upper-body webcam framing.
-        return shoulder_mid, euclidean_distance_2d(ls, rs)
+    if shoulder_width is not None:
+        # Fallback when hips are out of frame in upper-body webcam or Kinect v2 framing.
+        return shoulder_mid, shoulder_width
 
     if shoulder_mid is not None:
         return shoulder_mid, None
@@ -153,19 +164,41 @@ def build_upper_body_skeleton(
     joints: dict[UpperBodyJointName, LandmarkPoint | None],
     source_format: SkeletonSourceFormat = "canonical",
 ) -> UpperBodySkeleton:
-    """Assemble an UpperBodySkeleton from canonical joints with torso geometry."""
+    """Assemble an UpperBodySkeleton from canonical joints with explicit scale provenance."""
     normalized_joints: dict[UpperBodyJointName, LandmarkPoint | None] = {
         name: joints.get(name) for name in UPPER_BODY_JOINT_NAMES
     }
     valid_count = sum(1 for pt in normalized_joints.values() if pt is not None)
     valid_ratio = valid_count / float(len(UPPER_BODY_JOINT_NAMES))
     torso_center, torso_length = compute_torso_geometry(normalized_joints)
+    _, shoulder_width = compute_shoulder_geometry(normalized_joints)
+
+    has_shoulders = (
+        normalized_joints.get("left_shoulder") is not None
+        and normalized_joints.get("right_shoulder") is not None
+    )
+    has_hips = (
+        normalized_joints.get("left_hip") is not None
+        or normalized_joints.get("right_hip") is not None
+    )
+    if (
+        (normalized_joints.get("left_shoulder") is not None or normalized_joints.get("right_shoulder") is not None)
+        and has_hips
+        and torso_length is not None
+    ):
+        ref_scale_type = "torso_length"
+    elif has_shoulders and shoulder_width is not None:
+        ref_scale_type = "shoulder_width"
+    else:
+        ref_scale_type = "none"
 
     return UpperBodySkeleton(
         source_format=source_format,
         joints=normalized_joints,
         torso_center=torso_center,
         torso_length=torso_length,
+        shoulder_width=shoulder_width,
+        reference_scale_type=ref_scale_type,  # type: ignore[arg-type]
         valid_joint_ratio=valid_ratio,
     )
 

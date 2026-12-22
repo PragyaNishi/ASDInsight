@@ -99,5 +99,16 @@ def test_extension_normalization() -> None:
 
 def test_env_override_applies(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ASDINSIGHT_APP__LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("ASDINSIGHT_APP__DATABASE_PATH", "custom_state/my_db.sqlite3")
+    monkeypatch.setenv("ASDINSIGHT_APP__ALLOW_PUBLIC_DEMO_ANALYSIS", "true")
     cfg = load_app_config()
     assert cfg.app.log_level == "DEBUG"
+    assert cfg.app.database_path == Path("custom_state/my_db.sqlite3")
+    assert cfg.app.allow_public_demo_analysis is True
+
+
+def test_default_database_path_outside_temp_and_auth_fail_closed() -> None:
+    cfg = load_app_config()
+    assert cfg.app.database_path == Path("data/state/asdinsight_state.sqlite3")
+    assert "tmp" not in cfg.app.database_path.parts
+    assert cfg.app.allow_public_demo_analysis is False

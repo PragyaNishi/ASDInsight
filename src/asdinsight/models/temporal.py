@@ -1,4 +1,11 @@
-"""Temporal & pose-sequence model candidates (CNN+GRU-style & ST-GCN/Attention-style)."""
+"""Handcrafted temporal-summary and graph-summary sequence classifiers (scikit-learn proxies).
+
+IMPORTANT: These classes are NOT trainable neural CNN+GRU or ST-GCN deep-learning
+architectures. They compute fixed NumPy kinematic summaries (3-frame moving average,
+EMA decay, or fixed normalized skeleton adjacency pooling) and fit scikit-learn
+MLPClassifier / LogisticRegression heads. Legacy class names ``TemporalCnnGruClassifier``
+and ``TemporalStGcnAttentionClassifier`` are retained solely as backward-compatible aliases.
+"""
 
 from __future__ import annotations
 
@@ -103,8 +110,17 @@ def _compute_sample_class_weights(y: np.ndarray) -> np.ndarray:
     return np.asarray([weight_map[val] for val in y], dtype=np.float64)
 
 
-class TemporalCnnGruClassifier(BaseEstimator, ClassifierMixin):
-    """Temporal CNN+GRU-style sequence classifier over (N, T, J, 3) pose sequences."""
+class HandcraftedTemporalSummaryClassifier(BaseEstimator, ClassifierMixin):
+    """Handcrafted temporal-summary proxy (fixed 3-frame conv + EMA + sklearn MLP/LogReg).
+
+    NOTE: This is NOT a trainable neural CNN+GRU architecture.
+    """
+
+    is_deep_learning: bool = False
+    architecture_description: str = (
+        "Handcrafted NumPy temporal summary (fixed 3-frame moving average + fixed EMA decay) "
+        "with scikit-learn MLPClassifier/LogisticRegression head — NOT a trainable CNN+GRU."
+    )
 
     def __init__(
         self,
@@ -166,11 +182,16 @@ class TemporalCnnGruClassifier(BaseEstimator, ClassifierMixin):
         joint_energy = mean_speed + gru_state        # (N, J)
         return flat_features, frame_energy, joint_energy
 
-    def fit(self, X: np.ndarray, y: np.ndarray) -> TemporalCnnGruClassifier:
+    def fit(self, X: np.ndarray, y: np.ndarray) -> HandcraftedTemporalSummaryClassifier:
         if self.backend == "torch" and not is_torch_available():
             raise OptionalDependencyError(
                 "PyTorch ('torch') is not installed in .venv. "
-                "Use backend='numpy_sklearn' for CPU-first execution or install torch."
+                "This module implements handcrafted NumPy/scikit-learn proxies only."
+            )
+        if self.backend == "torch":
+            raise NotImplementedError(
+                "A trainable PyTorch CNN+GRU model is not implemented in this phase; "
+                "use backend='numpy_sklearn' for the handcrafted temporal-summary proxy."
             )
 
         y_arr = np.asarray(y, dtype=int)
@@ -228,8 +249,17 @@ class TemporalCnnGruClassifier(BaseEstimator, ClassifierMixin):
         return j_scores, t_scores
 
 
-class TemporalStGcnAttentionClassifier(BaseEstimator, ClassifierMixin):
-    """Spatial-Temporal Graph + Attention pose-sequence classifier over (N, T, 9, 3)."""
+class HandcraftedGraphSummaryClassifier(BaseEstimator, ClassifierMixin):
+    """Handcrafted skeleton-graph summary proxy (fixed adjacency pooling + sklearn LogReg).
+
+    NOTE: This is NOT a trainable neural ST-GCN + Attention architecture.
+    """
+
+    is_deep_learning: bool = False
+    architecture_description: str = (
+        "Handcrafted NumPy fixed skeleton-adjacency projection + energy-gated pooling "
+        "with scikit-learn LogisticRegression head — NOT a trainable ST-GCN/Attention network."
+    )
 
     def __init__(
         self,
@@ -277,11 +307,16 @@ class TemporalStGcnAttentionClassifier(BaseEstimator, ClassifierMixin):
         )
         return feat_tensor.reshape(n, -1), attn_weights, joint_energy
 
-    def fit(self, X: np.ndarray, y: np.ndarray) -> TemporalStGcnAttentionClassifier:
+    def fit(self, X: np.ndarray, y: np.ndarray) -> HandcraftedGraphSummaryClassifier:
         if self.backend == "torch" and not is_torch_available():
             raise OptionalDependencyError(
                 "PyTorch ('torch') is not installed in .venv. "
-                "Use backend='numpy_sklearn' or install torch."
+                "This module implements handcrafted NumPy/scikit-learn proxies only."
+            )
+        if self.backend == "torch":
+            raise NotImplementedError(
+                "A trainable PyTorch ST-GCN/Attention model is not implemented in this phase; "
+                "use backend='numpy_sklearn' for the handcrafted graph-summary proxy."
             )
 
         y_arr = np.asarray(y, dtype=int)
@@ -325,3 +360,8 @@ class TemporalStGcnAttentionClassifier(BaseEstimator, ClassifierMixin):
         if float(np.sum(j_scores)) > 0:
             j_scores = j_scores / float(np.sum(j_scores))
         return j_scores, attn_weights[0]
+
+
+# Backward-compatible aliases (explicitly documented as handcrafted sklearn proxies).
+TemporalCnnGruClassifier = HandcraftedTemporalSummaryClassifier
+TemporalStGcnAttentionClassifier = HandcraftedGraphSummaryClassifier

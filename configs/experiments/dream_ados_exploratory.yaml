@@ -1,0 +1,15 @@
+# Experiment B: DREAM Exploratory ADOS Feasibility Audit (NON-DIAGNOSTIC)
+# Inspects ADOS-G pre-test metadata across 61 participants / 3,121 repeated sessions.
+# Training is intentionally deferred unless module-harmonized severity scores are supplied.
+
+task: "dream_ados_exploratory"
+dataset_source: "DREAM"
+target_variable: "ados.preTest.total"
+protocol_notes:
+  - "All 61 local users use ADOS-G."
+  - "Mixed modules: Module 1 (n=55) vs Module 2 (n=6) — raw totals are not directly comparable."
+  - "Repeated sessions per child must remain strictly grouped by participant ID."
+limitations:
+  - "No typically developing (TD) control group."
+  - "Kinect v2 skeletons omit hip joints (7/9 upper-body joints max)."
+  - "No raw RGB video or audio cues locally."

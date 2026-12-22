@@ -138,9 +138,15 @@ def test_corrupted_empty_and_unsupported_fail_qa_cleanly(tmp_path: Path) -> None
 
 
 def test_landmark_coverage_hook_and_frame_metric_helpers(tmp_path: Path) -> None:
+    from asdinsight.video.loader import load_video
+
     clip = _write_pattern_video(tmp_path / "hook.mp4", duration_sec=11.0, mode="valid")
     cfg = load_app_config()
-    outcome, _ = assess_video_quality(clip, config=cfg, video_id="qa-hook")
+    # Streaming assess_video_quality intentionally drops raw frames (sampling=None);
+    # use load_video(sample_frames=True) when explicitly testing frame-list assess_frames_quality.
+    stream_outcome, _ = assess_video_quality(clip, config=cfg, video_id="qa-hook")
+    assert stream_outcome.sampling is None
+    outcome = load_video(clip, config=cfg, video_id="qa-hook", sample_frames=True)
     assert outcome.metadata is not None
     assert outcome.sampling is not None
 
@@ -165,3 +171,27 @@ def test_landmark_coverage_hook_and_frame_metric_helpers(tmp_path: Path) -> None
         compute_frame_brightness(np.array([], dtype=np.uint8))
     with pytest.raises(ValueError):
         compute_frame_blur(np.array([], dtype=np.uint8))
+
+
+def test_streaming_qa_matches_buffered_qa_without_retaining_frames(tmp_path: Path) -> None:
+    """Task 1 regression: streaming QA does not buffer frames and matches buffered metrics."""
+    from asdinsight.video.loader import load_video
+
+    clip = _write_pattern_video(tmp_path / "stream_qa.mp4", duration_sec=11.0, mode="valid")
+    cfg = load_app_config()
+
+    stream_outcome, stream_qa = assess_video_quality(clip, config=cfg, video_id="qa-stream")
+    assert stream_outcome.success is True
+    assert stream_outcome.sampling is None  # Proves sampled frames were NOT retained in RAM
+
+    buffered_outcome = load_video(clip, config=cfg, video_id="qa-buf", sample_frames=True)
+    assert buffered_outcome.metadata is not None and buffered_outcome.sampling is not None
+    buf_qa = assess_frames_quality(
+        video_id="qa-buf",
+        metadata=buffered_outcome.metadata,
+        frames=buffered_outcome.sampling.frames,
+        config=cfg,
+    )
+    assert stream_qa.brightness_mean == pytest.approx(buf_qa.brightness_mean, abs=1e-6)
+    assert stream_qa.blur_score == pytest.approx(buf_qa.blur_score, abs=1e-6)
+    assert stream_qa.status == buf_qa.status

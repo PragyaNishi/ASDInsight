@@ -112,3 +112,77 @@ def test_sequence_saliency_and_perturbation_check() -> None:
         assert summary.sanity_check_passed is True
         assert len(summary.temporal_saliency) == 24
         assert set(summary.top_joints.keys()) >= {"left_wrist", "right_wrist"}
+
+
+def test_shap_calibrated_model_response_to_name_domain_and_unavailable_status() -> None:
+    """Task 8 regressions: calibrated SHAP, response_to_name domain, perturbation delta, unavailable status."""
+    from asdinsight.models.baselines import ParticipantGroupedCalibratedClassifier
+
+    dicts = [
+        {
+            "gaze_head__gaze_cone_ratio": 0.90 - 0.03 * i,
+            "motor_repetitive__wrist_movement_energy": 0.10 + 0.05 * i,
+            "response_to_name__response_rate": 1.0,
+        }
+        for i in range(6)
+    ] + [
+        {
+            "gaze_head__gaze_cone_ratio": 0.20 + 0.02 * i,
+            "motor_repetitive__wrist_movement_energy": 1.80 + 0.10 * i,
+            "response_to_name__response_rate": 0.0,
+        }
+        for i in range(6)
+    ]
+    y = np.array([0] * 6 + [1] * 6)
+    groups = [f"s_{i}" for i in range(12)]
+    X, names = extract_feature_matrix(dicts)
+
+    sample = BehavioralFeatures(
+        video_id="vid-cal-shap",
+        schema_version="1.0.0",
+        num_frames_analyzed=30,
+        valid_frame_ratio=1.0,
+        gaze_head={"gaze_cone_ratio": 0.20},
+        motor_repetitive={"wrist_movement_energy": 2.0},
+        response_to_name={"response_rate": 0.0},
+        missing_feature_ratio=0.0,
+    )
+
+    base = build_baseline_estimator("random_forest", calibrate=False, random_seed=42)
+    cal = ParticipantGroupedCalibratedClassifier(base, method="sigmoid", cv=3, random_seed=42)
+    cal.fit(X, y, groups=groups)
+
+    report, sanity_ok = explain_tabular_prediction(
+        cal,
+        sample,
+        names,
+        background_X=X,
+        video_id="vid-cal-shap",
+        model_version="cal-v1",
+        model_name="random_forest",
+        feature_schema_version="1.0.0",
+        top_k=3,
+    )
+    assert sanity_ok is True
+    assert report.explanation_status == "available"
+    assert report.feature_schema_version == "1.0.0"
+    assert report.model_name == "random_forest"
+    assert report.perturbation_delta is not None
+    assert "response_to_name" in report.domain_attributions
+    assert "other" not in report.domain_attributions
+
+    # Unsupported estimator returns explicit unavailable status instead of crashing
+    class _NoProba:
+        pass
+
+    unavail, ok = explain_tabular_prediction(
+        _NoProba(),
+        sample,
+        names,
+        background_X=X,
+        video_id="vid-unavail",
+        model_version="bad-v1",
+    )
+    assert ok is False
+    assert unavail.explanation_status == "unavailable"
+    assert unavail.unavailable_reason is not None

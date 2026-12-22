@@ -47,6 +47,48 @@ class CorruptedVideoError(VideoProcessingError):
     error_code = "corrupted_video"
 
 
+class InvalidContainerSignatureError(CorruptedVideoError):
+    """Raised when a file's binary container signature does not match its declared video extension."""
+
+    error_code = "corrupted_video"
+
+
+def validate_container_signature(path: Path, extension: str) -> None:
+    """Validate binary container magic bytes against declared extension before invoking OpenCV."""
+    try:
+        with path.open("rb") as handle:
+            header = handle.read(16)
+    except OSError as exc:
+        raise CorruptedVideoError(f"Unable to read video header: {path.name}") from exc
+
+    ext = extension.strip().lower()
+    if ext in (".mp4", ".mov"):
+        # ISO BMFF containers (MP4/MOV) carry a 4-byte box size followed by box type at bytes 4..8.
+        valid_boxes = {b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"uuid"}
+        if len(header) < 8 or header[4:8] not in valid_boxes:
+            raise InvalidContainerSignatureError(
+                f"Invalid or mismatched container signature for '{ext}' file: {path.name}"
+            )
+    elif ext == ".avi":
+        if len(header) < 12 or header[0:4] != b"RIFF" or header[8:12] != b"AVI ":
+            raise InvalidContainerSignatureError(
+                f"Invalid or mismatched container signature for '.avi' file: {path.name}"
+            )
+    elif ext == ".webm":
+        # WebM/Matroska uses the EBML magic header 0x1A 0x45 0xDF 0xA3.
+        if len(header) < 4 or header[0:4] != b"\x1a\x45\xdf\xa3":
+            raise InvalidContainerSignatureError(
+                f"Invalid or mismatched container signature for '.webm' file: {path.name}"
+            )
+
+
+def sanitize_filename(filename: str | None, *, fallback: str = "upload.mp4") -> str:
+    """Strip directory components and control/null characters from an uploaded filename."""
+    cleaned = (filename or fallback).replace("\x00", "").replace("\\", "/")
+    base = Path(cleaned).name.strip()
+    return base or fallback
+
+
 def decode_fourcc(fourcc_value: float | int) -> str | None:
     """Convert an OpenCV integer FOURCC property into a clean 4-char codec string."""
     try:
@@ -84,6 +126,7 @@ def validate_video_file(path: Path | str, video_config: VideoConfig) -> tuple[Pa
             f"of {video_config.max_file_size_mb} MB."
         )
 
+    validate_container_signature(video_path, extension)
     return video_path, extension, file_size_bytes
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 from asdinsight.config import AppConfig, load_app_config
@@ -19,8 +19,16 @@ from asdinsight.landmarks.normalizer import (
 )
 from asdinsight.landmarks.skeleton import harmonize_upper_body
 from asdinsight.schemas import FrameLandmarks, LandmarkExtractionResult, QAReport
-from asdinsight.video.loader import VideoLoadOutcome, load_video
-from asdinsight.video.quality import LandmarkCoverageStats, assess_frames_quality, assess_video_quality
+from asdinsight.video.loader import (
+    VideoLoadOutcome,
+    finalize_stream_metadata,
+    open_video_stream,
+)
+from asdinsight.video.quality import (
+    IncrementalQualityAccumulator,
+    LandmarkCoverageStats,
+    build_failed_qa_report,
+)
 from asdinsight.video.sampler import SampledFrame
 
 
@@ -48,50 +56,29 @@ def _mean_pose_visibility(pose_landmarks: Sequence[object]) -> float | None:
     return float(sum(vis_vals) / len(vis_vals))
 
 
-def extract_landmarks_from_frames(
-    frames: Sequence[SampledFrame],
+def extract_landmarks_from_frame_stream(
+    frames: Iterable[SampledFrame],
     video_id: str,
     config: AppConfig | None = None,
     backend: LandmarkDetectorBackend | None = None,
+    *,
+    frame_observer: Callable[[SampledFrame], None] | None = None,
 ) -> LandmarkExtractionResult:
-    """Extract, harmonize, normalize, and smooth landmarks from sampled video frames."""
+    """Extract, harmonize, normalize, and smooth landmarks from a lazy stream of frames."""
     cfg = config if config is not None else load_app_config()
     lm_cfg = cfg.landmarks
 
-    if not frames:
-        return LandmarkExtractionResult(
-            video_id=video_id,
-            schema_version=lm_cfg.schema_version,
-            success=False,
-            total_frames=0,
-            frames_with_subject=0,
-            frames_with_face=0,
-            frames_with_pose=0,
-            frames_with_left_hand=0,
-            frames_with_right_hand=0,
-            subject_coverage_ratio=0.0,
-            face_coverage_ratio=0.0,
-            pose_coverage_ratio=0.0,
-            max_consecutive_missing_frames=0,
-            mean_pose_visibility=None,
-            frames=[],
-            warnings=["No sampled frames were provided for landmark extraction."],
-            error_code="empty_frames",
-            error_message="Cannot extract landmarks from an empty frame sequence.",
-        )
-
     owns_backend = backend is None
-    detector: LandmarkDetectorBackend = (
-        backend if backend is not None else MediaPipeSolutionsBackend(lm_cfg)
-    )
-
+    detector: LandmarkDetectorBackend | None = None
     raw_frames: list[FrameLandmarks] = []
     warnings: list[str] = []
     invalid_frame_count = 0
     prev_face_center: tuple[float, float] | None = None
+    saw_any_frame = False
 
     try:
         for sampled in frames:
+            saw_any_frame = True
             if not is_valid_bgr_frame(sampled.image_bgr):
                 invalid_frame_count += 1
                 raw_frames.append(
@@ -102,6 +89,12 @@ def extract_landmarks_from_frames(
                     )
                 )
                 continue
+
+            if frame_observer is not None:
+                frame_observer(sampled)
+
+            if detector is None:
+                detector = backend if backend is not None else MediaPipeSolutionsBackend(lm_cfg)
 
             detections = detector.detect(sampled.image_bgr)
             face_pts, iris_left, iris_right, prev_face_center = select_primary_face(
@@ -154,8 +147,30 @@ def extract_landmarks_from_frames(
                 )
             )
     finally:
-        if owns_backend:
+        if owns_backend and detector is not None:
             detector.close()
+
+    if not saw_any_frame:
+        return LandmarkExtractionResult(
+            video_id=video_id,
+            schema_version=lm_cfg.schema_version,
+            success=False,
+            total_frames=0,
+            frames_with_subject=0,
+            frames_with_face=0,
+            frames_with_pose=0,
+            frames_with_left_hand=0,
+            frames_with_right_hand=0,
+            subject_coverage_ratio=0.0,
+            face_coverage_ratio=0.0,
+            pose_coverage_ratio=0.0,
+            max_consecutive_missing_frames=0,
+            mean_pose_visibility=None,
+            frames=[],
+            warnings=["No sampled frames were provided for landmark extraction."],
+            error_code="empty_frames",
+            error_message="Cannot extract landmarks from an empty frame sequence.",
+        )
 
     # 1. Interpolate short missing gaps before coordinate normalization.
     interpolated_frames = interpolate_missing_landmarks(
@@ -250,52 +265,93 @@ def to_landmark_coverage_stats(result: LandmarkExtractionResult) -> LandmarkCove
     )
 
 
+def extract_landmarks_from_frames(
+    frames: Sequence[SampledFrame],
+    video_id: str,
+    config: AppConfig | None = None,
+    backend: LandmarkDetectorBackend | None = None,
+) -> LandmarkExtractionResult:
+    """Extract, harmonize, normalize, and smooth landmarks from sampled video frames."""
+    return extract_landmarks_from_frame_stream(
+        frames=frames,
+        video_id=video_id,
+        config=config,
+        backend=backend,
+    )
+
+
 def extract_landmarks_from_video(
     path: Path | str,
     config: AppConfig | None = None,
     video_id: str | None = None,
     backend: LandmarkDetectorBackend | None = None,
 ) -> tuple[VideoLoadOutcome, QAReport, LandmarkExtractionResult]:
-    """Run Phase 1 video loading + Phase 2 landmark extraction + unified QA evaluation."""
+    """Run single-pass streaming video QA + landmark extraction without buffering raw frames."""
     cfg = config if config is not None else load_app_config()
-    outcome = load_video(path=path, config=cfg, video_id=video_id, sample_frames=True)
+    acc = IncrementalQualityAccumulator()
 
-    if not outcome.success or outcome.metadata is None or outcome.sampling is None:
-        _, failed_qa = assess_video_quality(path=path, config=cfg, video_id=outcome.video_id)
-        empty_result = LandmarkExtractionResult(
-            video_id=outcome.video_id,
-            schema_version=cfg.landmarks.schema_version,
-            success=False,
-            total_frames=0,
-            frames_with_subject=0,
-            frames_with_face=0,
-            frames_with_pose=0,
-            frames_with_left_hand=0,
-            frames_with_right_hand=0,
-            subject_coverage_ratio=0.0,
-            face_coverage_ratio=0.0,
-            pose_coverage_ratio=0.0,
-            max_consecutive_missing_frames=0,
-            mean_pose_visibility=None,
-            frames=[],
-            warnings=[],
-            error_code=outcome.error_code or "video_ingestion_failed",
-            error_message=outcome.error_message or "Video could not be ingested for landmark extraction.",
+    with open_video_stream(path=path, config=cfg, video_id=video_id) as stream:
+        if not stream.success or stream.metadata is None or stream.frame_iterator is None or stream.stats is None:
+            outcome = VideoLoadOutcome(
+                video_id=stream.video_id,
+                path=stream.path,
+                success=False,
+                error_code=stream.error_code,
+                error_message=stream.error_message,
+            )
+            failed_qa = build_failed_qa_report(
+                video_id=stream.video_id,
+                path=stream.path,
+                error_code=stream.error_code,
+                error_message=stream.error_message,
+            )
+            empty_result = LandmarkExtractionResult(
+                video_id=stream.video_id,
+                schema_version=cfg.landmarks.schema_version,
+                success=False,
+                total_frames=0,
+                frames_with_subject=0,
+                frames_with_face=0,
+                frames_with_pose=0,
+                frames_with_left_hand=0,
+                frames_with_right_hand=0,
+                subject_coverage_ratio=0.0,
+                face_coverage_ratio=0.0,
+                pose_coverage_ratio=0.0,
+                max_consecutive_missing_frames=0,
+                mean_pose_visibility=None,
+                frames=[],
+                warnings=[],
+                error_code=stream.error_code or "video_ingestion_failed",
+                error_message=stream.error_message
+                or "Video could not be ingested for landmark extraction.",
+            )
+            return outcome, failed_qa, empty_result
+
+        extraction = extract_landmarks_from_frame_stream(
+            frames=stream.frame_iterator,
+            video_id=stream.video_id,
+            config=cfg,
+            backend=backend,
+            frame_observer=lambda sampled: acc.update(sampled.image_bgr),
         )
-        return outcome, failed_qa, empty_result
-
-    extraction = extract_landmarks_from_frames(
-        frames=outcome.sampling.frames,
-        video_id=outcome.video_id,
-        config=cfg,
-        backend=backend,
-    )
-    qa_report = assess_frames_quality(
-        video_id=outcome.video_id,
-        metadata=outcome.metadata,
-        frames=outcome.sampling.frames,
-        config=cfg,
-        decode_failures=outcome.sampling.decode_failures,
-        landmark_coverage=to_landmark_coverage_stats(extraction),
-    )
-    return outcome, qa_report, extraction
+        metadata = finalize_stream_metadata(
+            stream.metadata,
+            stream.stats,
+            has_known_frame_count=stream.has_known_frame_count,
+        )
+        qa_report = acc.finalize(
+            video_id=stream.video_id,
+            metadata=metadata,
+            config=cfg,
+            decode_failures=stream.stats.decode_failures,
+            landmark_coverage=to_landmark_coverage_stats(extraction),
+        )
+        outcome = VideoLoadOutcome(
+            video_id=stream.video_id,
+            path=stream.path,
+            success=True,
+            metadata=metadata,
+            sampling=None,
+        )
+        return outcome, qa_report, extraction

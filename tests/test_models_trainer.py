@@ -111,3 +111,57 @@ def test_participant_cv_training_1se_selection_and_bundle_roundtrip(tmp_path: Pa
     rejected = predict_screening_indicator(reloaded, incomplete_feats, app_config=a_cfg)
     assert rejected.indicator_tier == "insufficient_quality"
     assert rejected.screening_score is None
+
+
+def test_model_artifact_governance_checksum_overwrite_and_schema_validation(tmp_path: Path) -> None:
+    """Task 6 regressions: overwrite protection, SHA-256 verification, and feature schema check."""
+    import pytest
+    from asdinsight.models.trainer import ArtifactCompatibilityError, ArtifactIntegrityError
+    from asdinsight.train import main as train_main
+
+    t_cfg = load_training_config()
+    a_cfg = load_app_config()
+    t_cfg.cross_validation.n_splits = 3
+    t_cfg.modeling.candidate_models = ["logistic_regression"]
+    t_cfg.modeling.enable_temporal_models = False
+    t_cfg.modeling.augmentation.enabled = False
+    t_cfg.modeling.selection.bootstrap_samples = 0
+
+    records = _make_participant_records()
+    bundle = run_participant_cv_training(
+        records,
+        training_config=t_cfg,
+        app_config=a_cfg,
+        model_version="gov-v1",
+        task_name="synthetic_unit_check",
+        dataset_source="synthetic_fixture",
+        target_variable="label",
+    )
+    out_dir = tmp_path / "gov_bundle"
+    save_model_bundle(bundle, out_dir)
+    assert (out_dir / "manifest.json").exists()
+    assert bundle.metadata.artifact_sha256 is not None
+
+    # 1. Overwrite protection
+    with pytest.raises(FileExistsError):
+        save_model_bundle(bundle, out_dir, overwrite=False)
+
+    # 2. Schema version mismatch rejected
+    with pytest.raises(ArtifactCompatibilityError):
+        load_model_bundle(out_dir, expected_feature_schema_version="9.9.9")
+
+    # 3. Missing manifest rejected by default
+    no_manifest = tmp_path / "no_manifest"
+    no_manifest.mkdir()
+    (no_manifest / "model_bundle.joblib").write_bytes((out_dir / "model_bundle.joblib").read_bytes())
+    with pytest.raises(ArtifactIntegrityError):
+        load_model_bundle(no_manifest, verify_checksum=True)
+
+    # 4. Tampered artifact rejected before unpickling
+    (out_dir / "model_bundle.joblib").write_bytes(b"corrupted-tampered-bytes")
+    with pytest.raises(ArtifactIntegrityError):
+        load_model_bundle(out_dir, verify_checksum=True)
+
+    # 5. CLI refuses ASD-vs-TD screening on local datasets
+    with pytest.raises(SystemExit):
+        train_main(["--task", "asd_vs_td_screening"])

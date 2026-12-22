@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ASDInsight — Video Behavioral Screening-Support Platform</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23164E56'/%3E%3Ccircle cx='32' cy='18' r='6' fill='%23F7F7F0'/%3E%3Cpath d='M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8' stroke='%23DCEBE4' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=0.6.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=0.4.0" />
 </head>
 <body>
   <!-- ======================================================================= -->
@@ -206,6 +206,7 @@
 
         <!-- PAGE 1: MAIN DASHBOARD -->
         <section id="dashboardView" class="page-view active">
+          <div id="dashboardFeedback" class="feedback-banner" hidden></div>
           <div class="card hero-welcome-card">
             <div>
               <span class="eyebrow">Welcome Back</span>
@@ -265,6 +266,75 @@
               </div>
             </article>
           </div>
+
+          <!-- Separate Experimental Research Module: MMASD 11-Class Motor Activity Recognition -->
+          <article class="card research-activity-card" id="researchActivitySection">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Experimental Research Module · Non-Diagnostic</span>
+                <h3>MMASD Experimental Motor Activity Recognition</h3>
+                <p class="muted small">
+                  Completely separate from ASD diagnostic screening. Evaluates 11 structured motor activity classes only.
+                </p>
+              </div>
+              <div class="research-pill-group">
+                <span class="status-pill pill-warn" id="raAsdStatusPill">ASD Diagnostic Model: Unavailable</span>
+                <span class="status-pill pill-outline" id="raModelStatusPill">Activity Model: Checking...</span>
+              </div>
+            </div>
+
+            <div class="disclaimer-box" role="alert">
+              <div>
+                <strong>Experimental Non-Diagnostic Notice:</strong>
+                <span id="raDisclaimerText">
+                  This research artifact performs 11-class motor activity recognition on a small MMASD subset (110 clips, 31 participants). It does not distinguish ASD from typically developing individuals and cannot diagnose or screen for autism.
+                </span>
+              </div>
+            </div>
+
+            <p id="raStatusMessage" class="muted small">Checking approved research artifact integrity...</p>
+
+            <div id="raMetadataGrid" class="qa-metrics-grid" hidden></div>
+
+            <details class="secondary-details mt-8" id="raLimitationsDetails">
+              <summary>Observed Limitations &amp; Overfitting Gap</summary>
+              <ul id="raLimitationsList" class="clean-list small"></ul>
+            </details>
+
+            <form id="researchActivityForm" class="mt-14">
+              <div class="field-group">
+                <label for="raReportSelect">Run from one of your saved analyses (optional)</label>
+                <select id="raReportSelect">
+                  <option value="">— Paste 27-feature JSON below instead —</option>
+                </select>
+              </div>
+              <div class="field-group mt-8">
+                <label for="raFeaturesInput">Or paste structured MMASD 27-feature JSON payload</label>
+                <div class="actions-bar mt-8">
+                  <button type="button" id="raLoadTemplateBtn" class="btn-secondary btn-sm" disabled>Load Null Feature Template</button>
+                </div>
+                <textarea id="raFeaturesInput" class="mt-8" rows="5" placeholder='{"motor_repetitive__wrist_movement_energy": null, ...}'></textarea>
+                <span class="field-hint">Template uses <code>null</code> placeholders only — supply measured values from a real or synthetic feature extraction output.</span>
+              </div>
+
+              <div id="researchActivityFeedback" class="feedback-banner mt-8" hidden></div>
+
+              <div class="actions-bar">
+                <button type="submit" id="raPredictBtn" class="btn-primary btn-sm" disabled>Run Experimental Activity Prediction</button>
+              </div>
+            </form>
+
+            <div id="researchActivityResultBox" class="qa-result-box" hidden>
+              <div class="qa-box-head">
+                <h4 id="raPredictedHeading">Predicted Activity Class</h4>
+                <span class="status-pill pill-warn">Experimental · Non-Diagnostic</span>
+              </div>
+              <div id="raPredictionMetaGrid" class="qa-metrics-grid"></div>
+              <div id="raInputQualityBox" class="small muted mt-8"></div>
+              <div id="raProbabilitiesWrap" class="mt-8"></div>
+              <ul id="raPredictionWarnings" class="clean-list small mt-8"></ul>
+            </div>
+          </article>
         </section>
 
         <!-- PAGE 2: DEDICATED VIDEO UPLOAD & ANALYSIS -->
@@ -324,21 +394,18 @@
               <ul id="preQaWarningsList" class="clean-list small"></ul>
             </div>
 
-            <!-- Live Multi-Stage Processing Progress -->
+            <!-- Honest Upload Progress & Backend Stage Results -->
             <div id="processingStepperBox" class="processing-box" hidden>
               <div class="processing-head">
-                <h4>Behavioral Analysis Pipeline Progress</h4>
+                <h4>Video Upload &amp; Processing Status</h4>
                 <span id="uploadPctBadge" class="status-pill pill-seafoam">0%</span>
               </div>
-              <ol class="stage-list" id="processingStageList">
-                <li data-step="0"><span>1.</span> Uploading video securely to temporary storage</li>
-                <li data-step="1"><span>2.</span> Extracting frames &amp; technical metadata (OpenCV)</li>
-                <li data-step="2"><span>3.</span> Detecting body, face, iris &amp; hand landmarks (MediaPipe)</li>
-                <li data-step="3"><span>4.</span> Checking video &amp; coverage quality thresholds</li>
-                <li data-step="4"><span>5.</span> Extracting behavioral indicator features</li>
-                <li data-step="5"><span>6.</span> Running available ML &amp; explainability pipeline</li>
-                <li data-step="6"><span>7.</span> Deleting temporary raw video &amp; generating results</li>
-              </ol>
+              <p id="processingStatusNote" class="muted small">Waiting to start upload...</p>
+              <div id="processingSpinnerRow" class="spinner-row" hidden>
+                <span class="spinner" aria-hidden="true"></span>
+                <span>Upload complete. Server is running OpenCV QA, MediaPipe landmark extraction, and behavioural feature computation. Progress updates once the backend finishes.</span>
+              </div>
+              <ol class="stage-list" id="processingStageList"></ol>
             </div>
           </div>
 
@@ -487,7 +554,7 @@
               <div class="wf-arrow">&rarr;</div>
               <div class="wf-step"><strong>3. Landmark Detection</strong><span>MediaPipe FaceMesh, Iris, Pose &amp; Hands + smoothing</span></div>
               <div class="wf-arrow">&rarr;</div>
-              <div class="wf-step"><strong>4. Feature Engineering</strong><span>Torso-normalized gaze, energy, FFT &amp; gesture kinematics</span></div>
+              <div class="wf-step"><strong>4. Feature Engineering</strong><span>Shoulder-width normalized gaze, energy, FFT &amp; gesture kinematics</span></div>
               <div class="wf-arrow">&rarr;</div>
               <div class="wf-step"><strong>5. ML Analysis</strong><span>Participant-grouped models (when calibrated bundle loaded)</span></div>
               <div class="wf-arrow">&rarr;</div>
@@ -502,7 +569,7 @@
                 <li><strong>Resolution &amp; FPS:</strong> Rejects or flags recordings below <code>320x240</code> or <code>10 FPS</code>.</li>
                 <li><strong>Duration:</strong> Validates clip length within <code>10s – 180s</code> to preserve spectral &amp; gaze reliability.</li>
                 <li><strong>Brightness &amp; Blur:</strong> Measures luminance (<code>35 – 230</code>) and Laplacian variance (<code>&ge; 40</code>).</li>
-                <li><strong>Coverage &amp; Missingness:</strong> Enforces minimum subject (<code>0.60</code>), face (<code>0.45</code>), and pose (<code>0.55</code>) coverage plus <code>missing_feature_ratio &le; 0.25</code>.</li>
+                <li><strong>Coverage &amp; Missingness:</strong> Enforces minimum subject (<code>0.60</code>), face (<code>0.45</code>), and pose (<code>0.55</code>) coverage plus core missing-feature gating (optional/periodicity/conditional cues excluded from failure).</li>
               </ul>
             </article>
 
@@ -554,6 +621,7 @@
               <button type="button" id="refreshReportsBtn" class="btn-secondary btn-sm">Refresh</button>
             </div>
 
+            <div id="reportsFeedback" class="feedback-banner" hidden></div>
             <div id="reportsTableWrap" class="table-wrap">
               <p class="muted">Loading saved reports...</p>
             </div>
@@ -627,6 +695,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=0.6.0"></script>
+  <script src="/static/app.js?v=0.4.0"></script>
 </body>
 </html>

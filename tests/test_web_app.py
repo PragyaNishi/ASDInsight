@@ -80,6 +80,11 @@ class _SyntheticLandmarkBackend:
         return None
 
 
+def _csrf_headers(client: TestClient) -> dict[str, str]:
+    token = client.cookies.get("asdinsight_csrf", "")
+    return {"X-CSRF-Token": token} if token else {}
+
+
 def _write_synthetic_video(path: Path, *, num_frames: int = 24, fps: float = 15.0, dark: bool = False) -> Path:
     width, height = 360, 260
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
@@ -164,8 +169,8 @@ def _build_test_bundle(app_cfg) -> ModelBundle:
     t_cfg.modeling.selection.bootstrap_samples = 20
 
     records: list[NormalizedSampleRecord] = []
-    for p_idx in range(8):
-        lbl = 1 if p_idx >= 4 else 0
+    for p_idx in range(16):
+        lbl = 1 if p_idx >= 8 else 0
         frames = _make_multimodal_frames(
             num_frames=24,
             amp=0.22 if lbl == 1 else 0.02,
@@ -258,13 +263,26 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     assert health["model_loaded"] is False
     assert health["ephemeral_only"] is True
 
+    # Authenticate before invoking analysis endpoints (fail-closed auth boundary).
+    reg_resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Test Researcher",
+            "email": "cleanup@example.org",
+            "password": "SafePassword123!",
+        },
+    )
+    assert reg_resp.status_code == 200
+
     # Valid video upload in indicators-only mode -> features extracted, temp video wiped!
+    csrf = _csrf_headers(client)
     vid_path = _write_synthetic_video(tmp_path / "src.mp4", num_frames=24, fps=15.0, dark=False)
     with vid_path.open("rb") as fh:
         resp = client.post(
             "/api/v1/analyze/video",
             files={"file": ("clip.mp4", fh, "video/mp4")},
             data={"audio_cues_json": "0.5"},
+            headers=csrf,
         )
     assert resp.status_code == 200
     body = resp.json()
@@ -275,17 +293,27 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     assert body["privacy"]["persistent_media_stored"] is False
     assert list(cfg.app.temp_dir.iterdir()) == []
 
-    # Invalid extension returns 400 cleanly; oversized returns 413 and wipes temp dir
+    # Invalid extension returns 400 cleanly; spoofed container signature returns 400; oversized returns 413 and wipes temp dir
     bad_ext = client.post(
         "/api/v1/analyze/video",
         files={"file": ("notes.txt", b"hello", "text/plain")},
+        headers=csrf,
     )
     assert bad_ext.status_code == 400
+
+    spoof_mp4 = client.post(
+        "/api/v1/analyze/video",
+        files={"file": ("fake.mp4", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "video/mp4")},
+        headers=csrf,
+    )
+    assert spoof_mp4.status_code == 400
+    assert list(cfg.app.temp_dir.iterdir()) == []
 
     cfg.video.max_file_size_mb = 1
     big_resp = client.post(
         "/api/v1/analyze/video",
         files={"file": ("too_big.mp4", b"0" * (1024 * 1024 + 100), "video/mp4")},
+        headers=csrf,
     )
     assert big_resp.status_code == 413
     assert list(cfg.app.temp_dir.iterdir()) == []
@@ -305,13 +333,24 @@ def test_dark_video_qa_gating_missing_modality_and_pdf_download(tmp_path: Path) 
         db_path=tmp_path / "test_state.sqlite3",
     )
     client = TestClient(create_app(service=svc))
+    reg_resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "QA Researcher",
+            "email": "qa@example.org",
+            "password": "SafePassword123!",
+        },
+    )
+    assert reg_resp.status_code == 200
 
     # 1. Dark video fails QA -> gated as insufficient_quality and raw file deleted
+    csrf = _csrf_headers(client)
     dark_vid = _write_synthetic_video(tmp_path / "dark.mp4", num_frames=24, fps=15.0, dark=True)
     with dark_vid.open("rb") as fh:
         dark_resp = client.post(
             "/api/v1/analyze/video",
             files={"file": ("dark.mp4", fh, "video/mp4")},
+            headers=csrf,
         )
     assert dark_resp.status_code == 200
     dark_body = dark_resp.json()
@@ -332,6 +371,7 @@ def test_dark_video_qa_gating_missing_modality_and_pdf_download(tmp_path: Path) 
             "audio_cues": [],
             "normalize_input": False,
         },
+        headers=csrf,
     )
     assert sk_missing_resp.status_code == 200
     sk_miss = sk_missing_resp.json()
@@ -351,6 +391,7 @@ def test_dark_video_qa_gating_missing_modality_and_pdf_download(tmp_path: Path) 
             "audio_cues": [{"onset_sec": 0.5, "source": "synthetic_test"}],
             "normalize_input": False,
         },
+        headers=csrf,
     )
     assert sk_ok_resp.status_code == 200
     sk_ok = sk_ok_resp.json()
@@ -364,18 +405,23 @@ def test_dark_video_qa_gating_missing_modality_and_pdf_download(tmp_path: Path) 
     pdf_resp = client.get(f"/api/v1/reports/{aid}/pdf")
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"
+    assert pdf_resp.headers["x-report-provenance"] == "server_verified"
     assert pdf_resp.content.startswith(b"%PDF-")
 
     html_resp = client.get(f"/api/v1/reports/{aid}/html")
     assert html_resp.status_code == 200
+    assert html_resp.headers["x-report-provenance"] == "server_verified"
     assert "multimodal-ok-1" in html_resp.text
 
     json_resp = client.get(f"/api/v1/reports/{aid}/json")
     assert json_resp.status_code == 200
+    assert json_resp.headers["x-report-provenance"] == "server_verified"
     assert json_resp.json()["analysis_id"] == aid
 
-    stateless_pdf = client.post("/api/v1/reports/pdf", json=sk_ok)
+    stateless_pdf = client.post("/api/v1/reports/pdf", json=sk_ok, headers=csrf)
     assert stateless_pdf.status_code == 200
+    assert stateless_pdf.headers["x-report-provenance"] == "client_supplied_unverified"
+    assert "unverified_client_report" in stateless_pdf.headers["content-disposition"]
     assert stateless_pdf.content.startswith(b"%PDF-")
 
 
@@ -437,6 +483,7 @@ def test_auth_scrypt_dashboard_qa_and_report_isolation(tmp_path: Path) -> None:
     assert reg_a.json()["is_demo"] is False
 
     # Duplicate email returns 409; wrong password returns 401
+    csrf_a = _csrf_headers(client_a)
     dup = client_a.post(
         "/api/v1/auth/register",
         json={"full_name": "Dup", "email": "ananya@example.org", "password": "OtherPass123!"},
@@ -470,10 +517,18 @@ def test_auth_scrypt_dashboard_qa_and_report_isolation(tmp_path: Path) -> None:
     bright_vid = _write_synthetic_video(tmp_path / "bright.mp4", num_frames=24, fps=15.0, dark=False)
     dark_vid = _write_synthetic_video(tmp_path / "dark.mp4", num_frames=24, fps=15.0, dark=True)
     with bright_vid.open("rb") as fh:
-        qa_ok = client_a.post("/api/v1/analyze/video/quality-check", files={"file": ("b.mp4", fh, "video/mp4")})
+        qa_ok = client_a.post(
+            "/api/v1/analyze/video/quality-check",
+            files={"file": ("b.mp4", fh, "video/mp4")},
+            headers=csrf_a,
+        )
     assert qa_ok.status_code == 200 and qa_ok.json()["passed"] is True
     with dark_vid.open("rb") as fh:
-        qa_bad = client_a.post("/api/v1/analyze/video/quality-check", files={"file": ("d.mp4", fh, "video/mp4")})
+        qa_bad = client_a.post(
+            "/api/v1/analyze/video/quality-check",
+            files={"file": ("d.mp4", fh, "video/mp4")},
+            headers=csrf_a,
+        )
     assert qa_bad.status_code == 200 and qa_bad.json()["passed"] is False
     assert list(cfg.app.temp_dir.iterdir()) == []
 
@@ -482,6 +537,7 @@ def test_auth_scrypt_dashboard_qa_and_report_isolation(tmp_path: Path) -> None:
         run_a = client_a.post(
             "/api/v1/analyze/video",
             files={"file": ("child_clip.mp4", fh, "video/mp4")},
+            headers=csrf_a,
         )
     assert run_a.status_code == 200
     res_a = run_a.json()
@@ -512,9 +568,10 @@ def test_auth_scrypt_dashboard_qa_and_report_isolation(tmp_path: Path) -> None:
     upd = client_a.patch(
         "/api/v1/auth/profile",
         json={"full_name": "Dr. A. Rao", "preferred_export": "html"},
+        headers=csrf_a,
     )
     assert upd.status_code == 200 and upd.json()["preferred_export"] == "html"
-    assert client_a.post("/api/v1/auth/logout").status_code == 200
+    assert client_a.post("/api/v1/auth/logout", headers=csrf_a).status_code == 200
     assert client_a.get("/api/v1/auth/me").status_code == 401
 
     demo_client = TestClient(app)
@@ -522,3 +579,373 @@ def test_auth_scrypt_dashboard_qa_and_report_isolation(tmp_path: Path) -> None:
     assert demo_res.status_code == 200
     assert demo_res.json()["is_demo"] is True
     assert demo_res.json()["auth_mode"] == "demo_session"
+
+
+def test_auth_boundaries_demo_isolation_pdf_provenance_and_public_demo_mode(
+    tmp_path: Path,
+) -> None:
+    """Task 3 regressions: strict auth, demo isolation, no anonymous report lookup, PDF provenance."""
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "ephemeral_tmp"
+    cfg.video.min_duration_sec = 1.0
+    cfg.app.allow_public_demo_analysis = False
+
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        backend_factory=lambda: _SyntheticLandmarkBackend(face_present=True),
+        db_path=tmp_path / "state" / "auth_boundary.sqlite3",
+    )
+    app = create_app(service=svc)
+    anon = TestClient(app)
+
+    vid_path = _write_synthetic_video(tmp_path / "sample.mp4", num_frames=24, fps=15.0, dark=False)
+    sk_payload = {
+        "sample_id": "auth-skel-1",
+        "source_format": "canonical",
+        "frames": [f.model_dump(mode="json") for f in _make_multimodal_frames(num_frames=24)],
+        "audio_cues": [],
+        "normalize_input": False,
+    }
+
+    # 1. Anonymous analysis & report generation must fail with 401 when allow_public_demo_analysis=False
+    with vid_path.open("rb") as fh:
+        assert (
+            anon.post("/api/v1/analyze/video/quality-check", files={"file": ("v.mp4", fh, "video/mp4")}).status_code
+            == 401
+        )
+    with vid_path.open("rb") as fh:
+        assert (
+            anon.post("/api/v1/analyze/video", files={"file": ("v.mp4", fh, "video/mp4")}).status_code
+            == 401
+        )
+    assert anon.post("/api/v1/analyze/skeleton", json=sk_payload).status_code == 401
+    assert anon.get("/api/v1/reports/does_not_exist").status_code == 401
+
+    # 2. Demo-user isolation: Demo A cannot access Demo B's analysis or PDF
+    demo_a = TestClient(app)
+    demo_b = TestClient(app)
+    assert demo_a.post("/api/v1/auth/demo").status_code == 200
+    assert demo_b.post("/api/v1/auth/demo").status_code == 200
+
+    res_demo_a = demo_a.post("/api/v1/analyze/skeleton", json=sk_payload, headers=_csrf_headers(demo_a))
+    assert res_demo_a.status_code == 200
+    aid_a = res_demo_a.json()["analysis_id"]
+    assert res_demo_a.json()["report_provenance"] == "server_verified"
+
+    assert demo_a.get(f"/api/v1/reports/{aid_a}").status_code == 200
+    assert demo_a.get(f"/api/v1/reports/{aid_a}/pdf").status_code == 200
+    assert demo_b.get(f"/api/v1/reports/{aid_a}").status_code == 403
+    assert demo_b.get(f"/api/v1/reports/{aid_a}/pdf").status_code == 403
+    assert demo_b.get(f"/api/v1/reports/{aid_a}/html").status_code == 403
+    assert demo_b.get(f"/api/v1/reports/{aid_a}/json").status_code == 403
+    assert anon.get(f"/api/v1/reports/{aid_a}").status_code == 401
+    assert anon.post("/api/v1/reports/pdf", json=res_demo_a.json()).status_code == 401
+
+    # 3. Client-supplied PDF payload cannot impersonate a server-verified report
+    spoof_payload = dict(res_demo_a.json())
+    spoof_payload["report_provenance"] = "server_verified"
+    spoof_pdf = demo_b.post("/api/v1/reports/pdf", json=spoof_payload, headers=_csrf_headers(demo_b))
+    assert spoof_pdf.status_code == 200
+    assert spoof_pdf.headers["x-report-provenance"] == "client_supplied_unverified"
+    assert "unverified_client_report" in spoof_pdf.headers["content-disposition"]
+
+    from asdinsight.reporting.html import generate_screening_report_html
+    from asdinsight.schemas import ScreeningAnalysisResult
+
+    unverified_model = ScreeningAnalysisResult.model_validate(
+        {**spoof_payload, "report_provenance": "client_supplied_unverified"}
+    )
+    unverified_html = generate_screening_report_html(unverified_model)
+    assert "UNVERIFIED CLIENT-SUPPLIED REPORT" in unverified_html
+
+    # 4. Explicit public-demo mode allows anonymous analyze response but never caches/exposes via GET /reports/{id}
+    pub_cfg = load_app_config()
+    pub_cfg.app.temp_dir = tmp_path / "pub_tmp"
+    pub_cfg.app.allow_public_demo_analysis = True
+    pub_svc = ScreeningPipelineService(
+        app_config=pub_cfg,
+        auto_load_bundle=False,
+        db_path=tmp_path / "state" / "pub_state.sqlite3",
+    )
+    pub_anon = TestClient(create_app(service=pub_svc))
+    pub_res = pub_anon.post("/api/v1/analyze/skeleton", json=sk_payload)
+    assert pub_res.status_code == 200
+    pub_id = pub_res.json()["analysis_id"]
+    assert pub_svc.get_cached_result(pub_id) is None
+    assert pub_anon.get(f"/api/v1/reports/{pub_id}").status_code == 401
+    assert pub_anon.get(f"/api/v1/reports/{pub_id}/pdf").status_code == 401
+
+
+def test_sqlite_persistent_db_survives_temp_purge_and_warns_on_legacy_db(
+    tmp_path: Path, caplog
+) -> None:
+    """Task 4 regressions: DB stored outside tmp, temp purge preserves DB/sidecars, legacy DB preserved."""
+    import logging
+
+    # 1. Legacy DB inside tmp/ is NOT overwritten or deleted; warning is logged
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "tmp"
+    cfg.app.database_path = tmp_path / "data" / "state" / "asdinsight_state.sqlite3"
+    cfg.app.temp_dir.mkdir(parents=True)
+    legacy_db = cfg.app.temp_dir / "asdinsight_state.sqlite3"
+    legacy_db.write_bytes(b"legacy-sqlite-sentinel")
+
+    with caplog.at_level(logging.WARNING, logger="asdinsight.web.service"):
+        svc = ScreeningPipelineService(app_config=cfg, auto_load_bundle=False)
+
+    assert cfg.app.database_path.exists()
+    assert legacy_db.read_bytes() == b"legacy-sqlite-sentinel"
+    assert any("Legacy SQLite database found" in rec.message for rec in caplog.records)
+
+    # Aged legacy DB + sidecars inside tmp/ MUST survive temp purge even when active DB is elsewhere
+    legacy_wal = cfg.app.temp_dir / "asdinsight_state.sqlite3-wal"
+    legacy_wal.write_bytes(b"legacy-wal")
+    old_ts = time.time() - 7200.0
+    for target in (legacy_db, legacy_wal):
+        os.utime(target, (old_ts, old_ts))
+    assert svc.purge_expired_temp_files() == 0
+    assert legacy_db.read_bytes() == b"legacy-sqlite-sentinel"
+    assert legacy_wal.read_bytes() == b"legacy-wal"
+    svc.store.close()
+
+    # 2. Even if database_path is explicitly overridden inside temp_dir, purge preserves DB + sidecars
+    in_tmp_cfg = load_app_config()
+    in_tmp_cfg.app.temp_dir = tmp_path / "override_tmp"
+    in_tmp_cfg.app.database_path = in_tmp_cfg.app.temp_dir / "custom.sqlite3"
+    in_tmp_cfg.app.temp_file_ttl_hours = 1
+    svc_override = ScreeningPipelineService(app_config=in_tmp_cfg, auto_load_bundle=False)
+    wal_file = in_tmp_cfg.app.temp_dir / "custom.sqlite3-wal"
+    shm_file = in_tmp_cfg.app.temp_dir / "custom.sqlite3-shm"
+    stale_video_dir = in_tmp_cfg.app.temp_dir / "ephemeral_old_clip"
+    wal_file.write_bytes(b"wal")
+    shm_file.write_bytes(b"shm")
+    stale_video_dir.mkdir()
+    old_ts = time.time() - 7200.0
+    for target in (in_tmp_cfg.app.database_path, wal_file, shm_file, stale_video_dir):
+        os.utime(target, (old_ts, old_ts))
+
+    removed = svc_override.purge_expired_temp_files()
+    assert removed == 1
+    assert not stale_video_dir.exists()
+    assert in_tmp_cfg.app.database_path.exists()
+    assert wal_file.exists()
+    assert shm_file.exists()
+    svc_override.store.close()
+
+
+def test_phase4_rate_limiting_csrf_secure_cookies_and_security_headers(tmp_path: Path) -> None:
+    """Phase 4 security regressions: rate limiting, CSRF enforcement, Secure cookies, headers."""
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "sec_tmp"
+    cfg.app.auth_rate_limit_max_attempts = 2
+    cfg.app.auth_rate_limit_window_sec = 60
+    cfg.app.session_cookie_secure = True
+    cfg.app.csrf_enabled = True
+
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        db_path=tmp_path / "state" / "sec.sqlite3",
+    )
+    app = create_app(service=svc)
+    client = TestClient(app, base_url="https://testserver")
+
+    # 1. Security headers present on responses
+    health = client.get("/api/v1/health")
+    assert health.status_code == 200
+    assert health.headers["x-content-type-options"] == "nosniff"
+    assert health.headers["x-frame-options"] == "DENY"
+    assert health.headers["referrer-policy"] == "same-origin"
+
+    # 2. Register sets both session and CSRF cookies with Secure attribute when configured
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Sec Tester", "email": "sec@example.org", "password": "StrongPassword99!"},
+    )
+    assert reg.status_code == 200
+    set_cookies = reg.headers.get_list("set-cookie")
+    assert any("asdinsight_session=" in c and "Secure" in c and "HttpOnly" in c for c in set_cookies)
+    assert any("asdinsight_csrf=" in c and "Secure" in c for c in set_cookies)
+
+    # 3. Missing or mismatched CSRF token on cookie-authenticated state change returns 403
+    no_csrf = client.patch(
+        "/api/v1/auth/profile",
+        json={"full_name": "Tampered", "preferred_export": "json"},
+    )
+    assert no_csrf.status_code == 403
+    bad_csrf = client.patch(
+        "/api/v1/auth/profile",
+        json={"full_name": "Tampered", "preferred_export": "json"},
+        headers={"X-CSRF-Token": "wrong-token"},
+    )
+    assert bad_csrf.status_code == 403
+    assert client.delete("/api/v1/reports").status_code == 403
+
+    # Matching CSRF token succeeds
+    ok_csrf = client.patch(
+        "/api/v1/auth/profile",
+        json={"full_name": "Verified Name", "preferred_export": "html"},
+        headers=_csrf_headers(client),
+    )
+    assert ok_csrf.status_code == 200
+    assert ok_csrf.json()["full_name"] == "Verified Name"
+
+    # 4. Rate limiting returns 429 with Retry-After after max_attempts
+    assert client.post("/api/v1/auth/login", json={"email": "sec@example.org", "password": "bad"}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"email": "sec@example.org", "password": "bad"}).status_code == 401
+    rl_login = client.post("/api/v1/auth/login", json={"email": "sec@example.org", "password": "bad"})
+    assert rl_login.status_code == 429
+    assert int(rl_login.headers["retry-after"]) >= 1
+
+    assert client.post("/api/v1/auth/demo").status_code == 200
+    assert client.post("/api/v1/auth/demo").status_code == 200
+    assert client.post("/api/v1/auth/demo").status_code == 429
+    svc.close()
+
+
+def test_phase4_session_expiry_demo_cleanup_and_persistence(tmp_path: Path) -> None:
+    """Phase 4 lifecycle regressions: expired sessions & stale demo accounts purged, registered preserved."""
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+
+    from asdinsight.web.store import LocalStateStore
+
+    db_file = tmp_path / "state" / "lifecycle.sqlite3"
+    store = LocalStateStore(db_file)
+    reg_user, reg_tok = store.register_user(
+        full_name="Keep Me", email="keep@example.org", password="KeepPassword123!"
+    )
+    old_demo, old_demo_tok = store.create_demo_session()
+    fresh_demo, fresh_demo_tok = store.create_demo_session()
+
+    past_iso = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+    con = sqlite3.connect(str(db_file))
+    con.execute("UPDATE users SET created_at_utc = ? WHERE user_id = ?", (past_iso, old_demo.user_id))
+    con.execute("UPDATE users SET created_at_utc = ? WHERE user_id = ?", (past_iso, reg_user.user_id))
+    con.execute("UPDATE sessions SET expires_at_utc = ? WHERE user_id = ?", (past_iso, old_demo.user_id))
+    con.commit()
+    con.close()
+
+    stats = store.cleanup_expired_sessions_and_demo_users(demo_ttl_hours=24)
+    assert stats["expired_sessions_deleted"] == 1
+    assert stats["stale_demo_users_deleted"] == 1
+    assert store.get_user_for_token(old_demo_tok) is None
+    assert store.get_user_for_token(fresh_demo_tok) is not None
+    assert store.get_user_for_token(reg_tok) is not None
+    store.close()
+
+    # Persistence across reopen
+    reopened = LocalStateStore(db_file)
+    assert reopened.get_user_for_token(reg_tok) is not None
+    reopened.close()
+
+
+def test_phase4_lazy_import_no_db_side_effect_and_frontend_reliability(tmp_path: Path) -> None:
+    """Phase 4 regressions: import creates no DB, version sync, no fake ticker/alert(), full logout reset."""
+    import os
+    import subprocess
+    import sys
+
+    from asdinsight import __version__
+
+    # 1. Importing asdinsight.web.app must NOT create the configured SQLite DB file
+    isolated_db = tmp_path / "never_created" / "state.sqlite3"
+    env = dict(os.environ)
+    env["ASDINSIGHT_APP__DATABASE_PATH"] = str(isolated_db)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import importlib; m = importlib.import_module('asdinsight.web.app'); "
+            "assert m.app._app is None; print(m.__name__)",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "asdinsight.web.app" in proc.stdout
+    assert not isolated_db.exists()
+    assert not isolated_db.parent.exists()
+
+    # 2. Version synchronized across package, pyproject.toml, and FastAPI app
+    pyproject_text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'version = "{__version__}"' in pyproject_text
+    assert create_app(
+        service=ScreeningPipelineService(
+            auto_load_bundle=False, db_path=tmp_path / "ver.sqlite3"
+        )
+    ).version == __version__
+
+    # 3. Frontend reliability: no timer-simulated stage ticker, no native alert(), CSRF + logout cleanup present
+    static_dir = Path(__file__).resolve().parents[1] / "src" / "asdinsight" / "web" / "static"
+    js_text = (static_dir / "app.js").read_text(encoding="utf-8")
+    html_text = (static_dir / "index.html").read_text(encoding="utf-8")
+    assert "setInterval" not in js_text
+    assert "stageTicker" not in js_text
+    assert "alert(" not in js_text
+    assert "clearSensitiveClientState" in js_text
+    assert "X-CSRF-Token" in js_text
+    assert "asdinsight_csrf" in js_text
+    assert "handleAuthExpired" in js_text
+    assert "processingSpinnerRow" in html_text
+    assert "reportsFeedback" in html_text
+    assert "dashboardFeedback" in html_text
+
+
+def test_phase4_prompt2_auth_precedes_validation_and_sanitizes_sample_id(tmp_path: Path) -> None:
+    """Malformed unauthenticated analysis/report POSTs return 401 (not 422), and unsafe sample_id is sanitized."""
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "p4p2_tmp"
+    cfg.app.allow_public_demo_analysis = False
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        db_path=tmp_path / "state" / "p4p2.sqlite3",
+    )
+    app = create_app(service=svc)
+    client = TestClient(app)
+
+    # 1. Anonymous malformed requests must return 401 BEFORE FastAPI 422 body validation
+    assert client.post("/api/v1/analyze/skeleton", json={}).status_code == 401
+    assert client.post("/api/v1/analyze/video", data={}).status_code == 401
+    assert client.post("/api/v1/analyze/video/quality-check", data={}).status_code == 401
+    assert client.post("/api/v1/reports/pdf", json={}).status_code == 401
+
+    # 2. Authenticate and confirm malformed payload now returns 422 as expected
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Audit User", "email": "audit@example.org", "password": "AuditPassword99!"},
+    )
+    assert reg.status_code == 200
+    headers = _csrf_headers(client)
+    assert client.post("/api/v1/analyze/skeleton", json={}, headers=headers).status_code == 422
+
+    # 3. Unsafe sample_id does not become a broken/injectable analysis_id
+    frames = _make_multimodal_frames(num_frames=24, amp=0.22, yaw=26.0, include_face_iris=True)
+    skel = {
+        "sample_id": "../evil/<script>alert(1)</script>",
+        "source_format": "canonical",
+        "frames": [f.model_dump(mode="json") for f in frames],
+        "audio_cues": [{"onset_sec": 0.5, "source": "synthetic_test"}],
+        "normalize_input": False,
+    }
+    resp = client.post("/api/v1/analyze/skeleton", json=skel, headers=headers)
+    assert resp.status_code == 200
+    aid = resp.json()["analysis_id"]
+    assert "/" not in aid and "<" not in aid and ".." not in aid
+    assert client.get(f"/api/v1/reports/{aid}/json").status_code == 200
+    assert client.get(f"/api/v1/reports/{aid}/html").status_code == 200
+    pdf_resp = client.get(f"/api/v1/reports/{aid}/pdf")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF-")
+    assert pdf_resp.headers["x-report-provenance"] == "server_verified"
+
+    # 4. Expired/revoked session returns 401 before 422 on malformed payload
+    saved_session = client.cookies.get("asdinsight_session")
+    assert saved_session
+    assert client.post("/api/v1/auth/logout", headers=headers).status_code == 200
+    stale_headers = {**headers, "Cookie": f"asdinsight_session={saved_session}; asdinsight_csrf={headers['X-CSRF-Token']}"}
+    assert client.post("/api/v1/analyze/skeleton", json={}, headers=stale_headers).status_code == 401
+    svc.close()

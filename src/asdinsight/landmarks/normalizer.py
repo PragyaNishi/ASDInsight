@@ -10,8 +10,11 @@ import numpy as np
 from asdinsight.landmarks.skeleton import (
     UPPER_BODY_JOINT_NAMES,
     build_upper_body_skeleton,
+    compute_shoulder_geometry,
     euclidean_distance_2d,
 )
+
+NormalizationStrategy = Literal["auto", "torso_length", "shoulder_width"]
 from asdinsight.schemas import FrameLandmarks, LandmarkPoint, UpperBodyJointName
 
 # Canonical MediaPipe FaceMesh outer eye corner landmarks for inter-ocular fallback scale.
@@ -47,20 +50,63 @@ def _resolve_normalization_reference(
     fallback_origin: LandmarkPoint | None = None,
     fallback_scale: float | None = None,
     min_valid_scale: float | None = None,
-) -> tuple[LandmarkPoint | None, float]:
-    """Resolve translation origin and scale factor (preferring torso geometry)."""
+    strategy: NormalizationStrategy = "auto",
+) -> tuple[LandmarkPoint | None, float, str]:
+    """Resolve translation origin, scale factor, and explicit method provenance.
+
+    - ``auto``: uses mid-shoulder-to-mid-hip ``torso_length`` when hips exist, falling back to
+      ``shoulder_width_fallback`` when hips are missing (e.g., Kinect v2 / tabletop framing).
+    - ``shoulder_width``: always centers on mid-shoulder and scales by inter-shoulder width,
+      producing identical normalized upper-body coordinates with or without hip landmarks
+      for cross-dataset comparisons (e.g., MMASD vs. DREAM).
+    - ``torso_length``: strictly requires hip landmarks (never substitutes shoulder width).
+    """
     default_scale = fallback_scale if (fallback_scale is not None and fallback_scale > eps) else 1.0
     scale_floor = max(eps, min_valid_scale) if min_valid_scale is not None else eps
 
-    if frame.upper_body is not None and frame.upper_body.torso_center is not None:
-        origin = frame.upper_body.torso_center
-        raw_scale = frame.upper_body.torso_length
-        if raw_scale is not None and raw_scale > eps:
-            return origin, max(raw_scale, scale_floor)
-        return origin, default_scale
+    if frame.upper_body is not None:
+        if strategy == "shoulder_width":
+            sh_mid, sh_width = compute_shoulder_geometry(frame.upper_body.joints)
+            if sh_mid is not None and sh_width is not None and sh_width > eps:
+                return sh_mid, max(sh_width, scale_floor), "shoulder_width"
+            if fallback_origin is not None:
+                return fallback_origin, default_scale, "clip_fallback"
+            if sh_mid is not None:
+                return sh_mid, default_scale, "shoulder_origin_clip_scale"
+            return None, default_scale, "unavailable_no_shoulders"
+
+        if strategy == "torso_length":
+            if (
+                frame.upper_body.reference_scale_type == "torso_length"
+                and frame.upper_body.torso_center is not None
+                and frame.upper_body.torso_length is not None
+                and frame.upper_body.torso_length > eps
+            ):
+                return (
+                    frame.upper_body.torso_center,
+                    max(frame.upper_body.torso_length, scale_floor),
+                    "torso_length",
+                )
+            if fallback_origin is not None and fallback_scale is not None:
+                return fallback_origin, default_scale, "clip_fallback"
+            return None, default_scale, "unavailable_no_hips"
+
+        # Default "auto" strategy (preserves existing single-dataset behavior with explicit labeling).
+        if frame.upper_body.torso_center is not None:
+            origin = frame.upper_body.torso_center
+            raw_scale = frame.upper_body.torso_length
+            ref_type = frame.upper_body.reference_scale_type
+            method = (
+                "torso_length"
+                if ref_type == "torso_length"
+                else ("shoulder_width_fallback" if ref_type == "shoulder_width" else "clip_fallback")
+            )
+            if raw_scale is not None and raw_scale > eps:
+                return origin, max(raw_scale, scale_floor), method
+            return origin, default_scale, method
 
     if fallback_origin is not None:
-        return fallback_origin, default_scale
+        return fallback_origin, default_scale, "clip_fallback"
 
     # Fallback for face-only frames: inter-ocular center & distance.
     if len(frame.face_landmarks) > max(_RIGHT_EYE_OUTER_IDX, _LEFT_EYE_OUTER_IDX):
@@ -72,7 +118,7 @@ def _resolve_normalization_reference(
             z=(p_r.z + p_l.z) / 2.0,
         )
         iod = euclidean_distance_2d(p_r, p_l)
-        return origin, iod if iod > eps else default_scale
+        return origin, (iod if iod > eps else default_scale), "interocular_fallback"
 
     # Last fallback: centroid of any detected landmarks using clip fallback scale if available.
     all_pts = (
@@ -88,9 +134,9 @@ def _resolve_normalization_reference(
             y=sum(p.y for p in all_pts) / n,
             z=sum(p.z for p in all_pts) / n,
         )
-        return origin, default_scale
+        return origin, default_scale, "centroid_fallback"
 
-    return None, default_scale
+    return None, default_scale, "unavailable"
 
 
 def normalize_frame_landmarks(
@@ -99,20 +145,22 @@ def normalize_frame_landmarks(
     fallback_origin: LandmarkPoint | None = None,
     fallback_scale: float | None = None,
     min_valid_scale: float | None = None,
+    strategy: NormalizationStrategy = "auto",
 ) -> FrameLandmarks:
-    """Apply translation + torso-length (or fallback) normalization to a single frame."""
+    """Apply translation + reference-scale normalization to a single frame without fabricating missing joints."""
     if not frame.subject_detected:
         return frame
 
-    origin, scale = _resolve_normalization_reference(
+    origin, scale, method = _resolve_normalization_reference(
         frame,
         eps=eps,
         fallback_origin=fallback_origin,
         fallback_scale=fallback_scale,
         min_valid_scale=min_valid_scale,
+        strategy=strategy,
     )
     if origin is None:
-        return frame
+        return frame.model_copy(update={"normalization_method": method, "normalized": False})
 
     norm_scale = max(scale, eps)
 
@@ -147,6 +195,7 @@ def normalize_frame_landmarks(
             ),
             "upper_body": norm_upper,
             "torso_scale": norm_scale,
+            "normalization_method": method,
             "normalized": True,
         }
     )
@@ -155,32 +204,80 @@ def normalize_frame_landmarks(
 def normalize_landmark_sequence(
     frames: Sequence[FrameLandmarks],
     eps: float = 1e-4,
+    strategy: NormalizationStrategy = "auto",
 ) -> list[FrameLandmarks]:
-    """Normalize a frame sequence using clip-median torso scale and anchor fallbacks."""
-    valid_scales = [
-        f.upper_body.torso_length
-        for f in frames
-        if f.upper_body is not None
-        and f.upper_body.torso_length is not None
-        and f.upper_body.torso_length > eps
-    ]
+    """Normalize a frame sequence using clip-median scale matching the selected strategy."""
+    if strategy == "shoulder_width":
+        valid_scales = [
+            f.upper_body.shoulder_width
+            for f in frames
+            if f.upper_body is not None
+            and f.upper_body.shoulder_width is not None
+            and f.upper_body.shoulder_width > eps
+        ]
+        last_origin: LandmarkPoint | None = next(
+            (
+                compute_shoulder_geometry(f.upper_body.joints)[0]
+                for f in frames
+                if f.upper_body is not None
+                and compute_shoulder_geometry(f.upper_body.joints)[0] is not None
+            ),
+            None,
+        )
+    elif strategy == "torso_length":
+        valid_scales = [
+            f.upper_body.torso_length
+            for f in frames
+            if f.upper_body is not None
+            and f.upper_body.reference_scale_type == "torso_length"
+            and f.upper_body.torso_length is not None
+            and f.upper_body.torso_length > eps
+        ]
+        last_origin = next(
+            (
+                f.upper_body.torso_center
+                for f in frames
+                if f.upper_body is not None
+                and f.upper_body.reference_scale_type == "torso_length"
+                and f.upper_body.torso_center is not None
+            ),
+            None,
+        )
+    else:
+        valid_scales = [
+            f.upper_body.torso_length
+            for f in frames
+            if f.upper_body is not None
+            and f.upper_body.torso_length is not None
+            and f.upper_body.torso_length > eps
+        ]
+        last_origin = next(
+            (
+                f.upper_body.torso_center
+                for f in frames
+                if f.upper_body is not None and f.upper_body.torso_center is not None
+            ),
+            None,
+        )
+
     median_scale = float(np.median(valid_scales)) if valid_scales else None
     min_valid_scale = 0.25 * median_scale if median_scale is not None else None
 
-    # Pre-seed fallback_origin with the first valid torso_center in the clip.
-    last_origin: LandmarkPoint | None = next(
-        (
-            f.upper_body.torso_center
-            for f in frames
-            if f.upper_body is not None and f.upper_body.torso_center is not None
-        ),
-        None,
-    )
-
     out: list[FrameLandmarks] = []
     for frame in frames:
-        if frame.upper_body is not None and frame.upper_body.torso_center is not None:
-            last_origin = frame.upper_body.torso_center
+        if frame.upper_body is not None:
+            if strategy == "shoulder_width":
+                sh_mid, _ = compute_shoulder_geometry(frame.upper_body.joints)
+                if sh_mid is not None:
+                    last_origin = sh_mid
+            elif strategy == "torso_length":
+                if (
+                    frame.upper_body.reference_scale_type == "torso_length"
+                    and frame.upper_body.torso_center is not None
+                ):
+                    last_origin = frame.upper_body.torso_center
+            elif frame.upper_body.torso_center is not None:
+                last_origin = frame.upper_body.torso_center
         out.append(
             normalize_frame_landmarks(
                 frame,
@@ -188,6 +285,7 @@ def normalize_landmark_sequence(
                 fallback_origin=last_origin,
                 fallback_scale=median_scale,
                 min_valid_scale=min_valid_scale,
+                strategy=strategy,
             )
         )
     return out

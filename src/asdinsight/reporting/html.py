@@ -168,6 +168,16 @@ def generate_screening_report_html(result: ScreeningAnalysisResult) -> str:
         else "<p class='muted'>No warnings reported.</p>"
     )
 
+    is_unverified_client = result.report_provenance == "client_supplied_unverified"
+    provenance_banner = (
+        "<div class='banner' style='background:#fdf2f2;border-color:#b33a3a;border-left-color:#b33a3a;'>"
+        "<strong>UNVERIFIED CLIENT-SUPPLIED REPORT:</strong> This report was rendered from a "
+        "client-submitted JSON payload and was <strong>not</strong> retrieved from a server-verified "
+        "analysis record. Scores, warnings, and privacy fields have not been verified by the server."
+        "</div>"
+        if is_unverified_client
+        else ""
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -192,8 +202,10 @@ def generate_screening_report_html(result: ScreeningAnalysisResult) -> str:
 <body>
   <header class="card">
     <h1>ASDInsight Behavioral Screening-Support Report</h1>
-    <p class="muted">Analysis ID: <code>{html.escape(result.analysis_id)}</code> | Generated (UTC): {html.escape(result.created_at_utc)} | Input Type: {html.escape(result.input_type)}</p>
+    <p class="muted">Analysis ID: <code>{html.escape(result.analysis_id)}</code> | Generated (UTC): {html.escape(result.created_at_utc)} | Input Type: {html.escape(result.input_type)} | Provenance: {html.escape(result.report_provenance)}</p>
   </header>
+
+  {provenance_banner}
 
   <div class="banner">
     <strong>IMPORTANT NON-DIAGNOSTIC NOTICE:</strong> {html.escape(result.disclaimer)}

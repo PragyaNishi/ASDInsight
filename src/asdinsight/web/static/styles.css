@@ -659,4 +659,53 @@ textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-
 .clean-list { padding-left: 18px; margin: 8px 0; }
 .clean-list li { margin-bottom: 6px; }
 
+.research-activity-card {
+  border-top: 4px solid var(--secondary);
+}
+
+.research-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .page-view[hidden], [hidden] { display: none !important; }
+
+.spinner-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--primary);
+  font-size: 0.85rem;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid rgba(22, 78, 86, 0.25);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: asd-spin 0.8s linear infinite;
+}
+
+@keyframes asd-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 720px) {
+  .bar-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .kv-row,
+  .telemetry-row,
+  .dataset-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
