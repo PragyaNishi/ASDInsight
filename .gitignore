@@ -37,12 +37,29 @@ reports/
 *.pdf
 
 # Model artifacts and MediaPipe task binaries
-artifacts/
+# Only the approved non-diagnostic MMASD research artifact and its public metadata are eligible.
+artifacts/*
+!artifacts/models/
+artifacts/models/*
+!artifacts/models/research_mmasd_activity_romp2d_110/
+artifacts/models/research_mmasd_activity_romp2d_110/*
+!artifacts/models/research_mmasd_activity_romp2d_110/manifest.json
+!artifacts/models/research_mmasd_activity_romp2d_110/evaluation_results.json
+!artifacts/models/research_mmasd_activity_romp2d_110/research_model.joblib
 *.joblib
+!artifacts/models/research_mmasd_activity_romp2d_110/research_model.joblib
 *.pkl
 *.onnx
 *.task
 *.tflite
+
+# Local SQLite databases (anywhere in workspace)
+*.sqlite3
+*.sqlite
+*.db
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
 
 # Environment variables and secrets
 .env
@@ -57,6 +74,4 @@ secrets/
 .idea/
 .DS_Store
 Thumbs.db
-
-/data/
 

@@ -872,6 +872,31 @@ class ResearchActivityPredictionRequest(_StrictSchema):
         return self
 
 
+class ResearchActivityEligibleAnalysisItem(_StrictSchema):
+    """Owner-scoped saved analysis summary with MMASD 27-feature eligibility inspection."""
+
+    analysis_id: str = Field(min_length=1)
+    created_at_utc: str = Field(min_length=1)
+    input_type: Literal["video_upload", "skeleton_json"]
+    source_filename: str | None = None
+    qa_status: str = Field(min_length=1)
+    eligible: bool
+    eligibility_reason: str = Field(min_length=1)
+    expected_feature_count: int = Field(ge=0)
+    finite_feature_count: int = Field(ge=0)
+    missing_feature_count: int = Field(ge=0)
+    kinematic_finite_count: int = Field(ge=0)
+    finite_feature_ratio: float = Field(ge=0.0, le=1.0)
+    will_use_median_imputation: bool
+    missing_feature_names: list[str] = Field(default_factory=list)
+    available_features: dict[str, float | None] = Field(default_factory=dict)
+    has_ground_truth_label: Literal[False] = False
+    ground_truth_note: str = Field(
+        default="No verified MMASD activity ground-truth label is attached to this account analysis.",
+        min_length=1,
+    )
+
+
 class ResearchActivityPredictionResponse(_StrictSchema):
     """Response from the isolated MMASD experimental motor activity-recognition workflow."""
 
@@ -888,4 +913,88 @@ class ResearchActivityPredictionResponse(_StrictSchema):
     input_quality: ResearchActivityInputQuality
     provenance: ResearchActivityProvenance
     warnings: list[str] = Field(default_factory=list)
+    disclaimer: str = Field(min_length=10)
+
+
+class ResearchEvaluationClassMetric(_StrictSchema):
+    """Per-class out-of-fold metric derived strictly from a saved confusion matrix."""
+
+    class_name: str = Field(min_length=1)
+    display_label: str = Field(min_length=1)
+    support: int = Field(ge=0)
+    predicted_count: int = Field(ge=0)
+    true_positives: int = Field(ge=0)
+    precision: float = Field(ge=0.0, le=1.0)
+    recall: float = Field(ge=0.0, le=1.0)
+    f1_score: float = Field(ge=0.0, le=1.0)
+
+
+class ResearchEvaluationConfusionMatrix(_StrictSchema):
+    """Genuine saved out-of-fold confusion matrix (never synthesized when absent)."""
+
+    available: bool
+    labels: list[str] = Field(default_factory=list)
+    display_labels: list[str] = Field(default_factory=list)
+    matrix: list[list[int]] = Field(default_factory=list)
+    total_samples: int = Field(default=0, ge=0)
+    note: str = Field(min_length=1)
+
+
+class ResearchEvaluationModelReport(_StrictSchema):
+    """Saved offline evaluation results for one candidate baseline model."""
+
+    model_name: str = Field(min_length=1)
+    is_selected: bool = False
+    evaluation_scope: str = Field(default="validation_cv", min_length=1)
+    training_macro_f1_mean: float | None = Field(default=None, ge=0.0, le=1.0)
+    cv_macro_f1_mean: float | None = Field(default=None, ge=0.0, le=1.0)
+    cv_macro_f1_std: float | None = Field(default=None, ge=0.0, le=1.0)
+    cv_macro_f1_per_fold: list[float] = Field(default_factory=list)
+    cv_balanced_accuracy_per_fold: list[float] = Field(default_factory=list)
+    oof_macro_f1: float | None = Field(default=None, ge=0.0, le=1.0)
+    oof_macro_precision: float | None = Field(default=None, ge=0.0, le=1.0)
+    oof_macro_recall: float | None = Field(default=None, ge=0.0, le=1.0)
+    oof_balanced_accuracy: float | None = Field(default=None, ge=0.0, le=1.0)
+    overfitting_gap_macro_f1: float | None = None
+    invalid_folds_count: int = Field(default=0, ge=0)
+    confusion_matrix: ResearchEvaluationConfusionMatrix
+    per_class_metrics: list[ResearchEvaluationClassMetric] = Field(default_factory=list)
+    per_class_metrics_source: str = Field(min_length=1)
+
+
+class ResearchEvaluationResponse(_StrictSchema):
+    """Structured offline evaluation payload for the MMASD Research Evaluation Dashboard."""
+
+    available: bool
+    status: Literal[
+        "evaluation_ready",
+        "evaluation_missing",
+        "invalid_metadata",
+        "incompatible_schema",
+    ]
+    status_message: str = Field(min_length=1)
+    non_diagnostic: Literal[True] = True
+    experimental: Literal[True] = True
+    asd_diagnostic_model_status: str = Field(default="unavailable", min_length=1)
+    task_name: str = Field(default="mmasd_activity", min_length=1)
+    dataset_source: str = Field(default="MMASD", min_length=1)
+    modality: str = Field(default="romp_2d", min_length=1)
+    target_variable: str = Field(default="activity_label", min_length=1)
+    num_clips: int | None = Field(default=None, ge=0)
+    num_participants: int | None = Field(default=None, ge=0)
+    num_classes: int | None = Field(default=None, ge=0)
+    classes: list[str] = Field(default_factory=list)
+    class_clip_counts: dict[str, int] = Field(default_factory=dict)
+    class_participant_counts: dict[str, int] = Field(default_factory=dict)
+    usable_feature_count: int | None = Field(default=None, ge=0)
+    split_strategy: str | None = None
+    grouping_variable: str = Field(default="subject_id", min_length=1)
+    evaluation_note: str | None = None
+    feature_schema_version: str | None = None
+    artifact_id: str | None = None
+    artifact_sha256: str | None = None
+    selected_model: str | None = None
+    models: list[ResearchEvaluationModelReport] = Field(default_factory=list)
+    unavailable_artifacts: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
     disclaimer: str = Field(min_length=10)

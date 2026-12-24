@@ -48,6 +48,8 @@ from asdinsight.models.research_activity import (
     RESEARCH_ACTIVITY_LIMITATIONS,
     ActivityInputValidationError,
     ResearchActivityBundle,
+    inspect_research_activity_features,
+    load_research_evaluation_report,
     predict_research_activity,
     try_load_research_activity_bundle,
 )
@@ -75,9 +77,11 @@ from asdinsight.schemas import (
     PrivacyAudit,
     ProcessingStageStatus,
     QAReport,
+    ResearchActivityEligibleAnalysisItem,
     ResearchActivityPredictionRequest,
     ResearchActivityPredictionResponse,
     ResearchActivityStatusResponse,
+    ResearchEvaluationResponse,
     ScreeningAnalysisResult,
     SequenceAttributionSummary,
     SkeletonAnalysisRequest,
@@ -268,6 +272,55 @@ class ScreeningPipelineService:
         return self.research_activity_status.model_copy(
             update={"asd_diagnostic_model_status": asd_status}
         )
+
+    def get_research_evaluation_report(self) -> ResearchEvaluationResponse:
+        """Return verified offline MMASD evaluation metrics & CM (strictly non-diagnostic)."""
+        report = load_research_evaluation_report(
+            expected_feature_schema_version=self.app_config.features.schema_version,
+        )
+        asd_status = "unavailable" if self.model_bundle is None else "loaded"
+        return report.model_copy(update={"asd_diagnostic_model_status": asd_status})
+
+    def list_research_activity_analyses_for_user(
+        self,
+        user_id: str,
+        *,
+        limit: int = 50,
+    ) -> list[ResearchActivityEligibleAnalysisItem]:
+        """List an authenticated user's own analyses with MMASD 27-feature eligibility metadata."""
+        if self.research_activity_bundle is None:
+            raise RuntimeError(self.research_activity_status.status_message)
+        bundle = self.research_activity_bundle
+        _, items = self.store.list_analyses_for_user(user_id, limit=limit)
+        results: list[ResearchActivityEligibleAnalysisItem] = []
+        for item in items:
+            stored = self.store.get_analysis_with_owner(item.analysis_id)
+            if stored is None or stored[0] != user_id:
+                continue
+            saved_result = stored[1]
+            info = inspect_research_activity_features(bundle, saved_result.behavioral_features)
+            expected_n = len(bundle.feature_names)
+            missing_n = len(info["missing_names"])
+            results.append(
+                ResearchActivityEligibleAnalysisItem(
+                    analysis_id=item.analysis_id,
+                    created_at_utc=item.created_at_utc,
+                    input_type=item.input_type,
+                    source_filename=item.source_filename,
+                    qa_status=item.qa_status,
+                    eligible=bool(info["eligible"]),
+                    eligibility_reason=str(info["eligibility_reason"]),
+                    expected_feature_count=expected_n,
+                    finite_feature_count=int(info["finite_count"]),
+                    missing_feature_count=missing_n,
+                    kinematic_finite_count=int(info["kinematic_finite"]),
+                    finite_feature_ratio=round(float(info["finite_ratio"]), 4),
+                    will_use_median_imputation=bool(info["eligible"] and missing_n > 0),
+                    missing_feature_names=list(info["missing_names"]),
+                    available_features=dict(info["available_features"]),
+                )
+            )
+        return results
 
     def predict_research_activity_request(
         self,

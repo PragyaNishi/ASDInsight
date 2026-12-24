@@ -16,6 +16,7 @@ from asdinsight.models.research_activity import (
     ActivityArtifactMetadataError,
     ActivityInputValidationError,
     load_research_activity_bundle,
+    load_research_evaluation_report,
     predict_research_activity,
     try_load_research_activity_bundle,
 )
@@ -348,12 +349,297 @@ def test_api_auth_separation_cross_user_and_frontend_contract(tmp_path: Path) ->
     static_dir = Path(__file__).resolve().parents[1] / "src" / "asdinsight" / "web" / "static"
     html_text = (static_dir / "index.html").read_text(encoding="utf-8")
     js_text = (static_dir / "app.js").read_text(encoding="utf-8")
+    assert "researchDemoView" in html_text
     assert "raAsdStatusPill" in html_text
     assert "raModelStatusPill" in html_text
+    assert "raOverfitCallout" in html_text
+    assert "raImputationWarningBox" in html_text
+    assert "raFeatureInspectorBody" in html_text
+    assert "Prediction vs. Ground Truth" in html_text
     assert "Load Null Feature Template" in html_text
     assert "/api/v1/research/activity/status" in js_text
+    assert "/api/v1/research/activity/analyses" in js_text
     assert "/api/v1/research/activity/predict" in js_text
     assert "researchActivityResultBox" in js_text
 
     svc.close()
     svc_off.close()
+
+
+def test_research_demo_eligibility_endpoint_isolation_and_metrics(tmp_path: Path) -> None:
+    """Phase 5 Prompt 2: /analyses eligibility listing, cross-account isolation, exact metrics & 11 probs."""
+    from tests.test_web_app import _make_multimodal_frames
+
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "demo_tmp"
+    cfg.app.allow_public_demo_analysis = False
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        auto_load_research_activity=True,
+        db_path=tmp_path / "state" / "demo.sqlite3",
+    )
+    app = create_app(service=svc)
+    client_a = TestClient(app)
+    client_b = TestClient(app)
+
+    # 1. Anonymous rejected
+    assert client_a.get("/api/v1/research/activity/analyses").status_code == 401
+
+    # 2. Verify exact real MMASD experiment metrics via authenticated status endpoint
+    assert (
+        client_a.post(
+            "/api/v1/auth/register",
+            json={"full_name": "Demo User A", "email": "demo.a@example.org", "password": "DemoPasswordA1!"},
+        ).status_code
+        == 200
+    )
+    csrf_a = {"X-CSRF-Token": client_a.cookies.get("asdinsight_csrf", "")}
+    st = client_a.get("/api/v1/research/activity/status").json()
+    ev = st["provenance"]["evaluation_summary"]
+    assert st["provenance"]["dataset_source"] == "MMASD"
+    assert "StratifiedGroupKFold".lower() in st["provenance"]["split_strategy"].lower().replace("_", "")
+    assert ev["num_valid_records"] == 110
+    assert ev["num_participants"] == 31
+    assert ev["num_classes"] == 11
+    assert math.isclose(ev["oof_macro_f1"], 0.5122, abs_tol=1e-3)
+    assert math.isclose(ev["oof_balanced_accuracy"], 0.5182, abs_tol=1e-3)
+    assert math.isclose(ev["training_macro_f1_mean"], 0.9956, abs_tol=1e-3)
+    assert math.isclose(ev["cv_macro_f1_mean"], 0.4725, abs_tol=1e-3)
+    assert math.isclose(ev["cv_macro_f1_std"], 0.0567, abs_tol=1e-3)
+    assert math.isclose(ev["overfitting_gap_macro_f1"], 0.4834, abs_tol=1e-3)
+
+    # 3. Create one eligible analysis and one ineligible (pose-free/sparse) analysis for User A
+    good_frames = _make_multimodal_frames(num_frames=24, amp=0.22, yaw=26.0, include_face_iris=True)
+    r_good = client_a.post(
+        "/api/v1/analyze/skeleton",
+        json={
+            "sample_id": "demo-good-seq",
+            "source_format": "canonical",
+            "frames": [f.model_dump(mode="json") for f in good_frames],
+            "audio_cues": [],
+            "normalize_input": False,
+        },
+        headers=csrf_a,
+    )
+    assert r_good.status_code == 200
+    good_id = r_good.json()["analysis_id"]
+
+    sparse_frame = {
+        "frame_index": 0,
+        "timestamp_sec": 0.0,
+        "subject_detected": False,
+        "face_detected": False,
+        "pose_detected": False,
+        "normalized": True,
+    }
+    r_bad = client_a.post(
+        "/api/v1/analyze/skeleton",
+        json={
+            "sample_id": "demo-sparse-seq",
+            "source_format": "canonical",
+            "frames": [sparse_frame],
+            "audio_cues": [],
+            "normalize_input": False,
+        },
+        headers=csrf_a,
+    )
+    assert r_bad.status_code == 200
+    bad_id = r_bad.json()["analysis_id"]
+
+    items_a = client_a.get("/api/v1/research/activity/analyses").json()
+    by_id = {x["analysis_id"]: x for x in items_a}
+    assert set(by_id.keys()) == {good_id, bad_id}
+    assert by_id[good_id]["eligible"] is True
+    assert by_id[good_id]["has_ground_truth_label"] is False
+    assert by_id[good_id]["expected_feature_count"] == 27
+    assert len(by_id[good_id]["available_features"]) == 27
+    assert by_id[bad_id]["eligible"] is False
+    assert by_id[bad_id]["missing_feature_count"] > 0
+
+    # Predicting from ineligible saved analysis returns 422 cleanly
+    assert (
+        client_a.post(
+            "/api/v1/research/activity/predict",
+            json={"analysis_id": bad_id},
+            headers=csrf_a,
+        ).status_code
+        == 422
+    )
+
+    # Predicting from eligible saved analysis returns all 11 probabilities sorted descending
+    pred = client_a.post(
+        "/api/v1/research/activity/predict",
+        json={"analysis_id": good_id},
+        headers=csrf_a,
+    )
+    assert pred.status_code == 200
+    pj = pred.json()
+    probs = pj["class_probabilities"]
+    assert len(probs) == 11
+    assert {p["class_name"] for p in probs} == set(st["classes"])
+    assert all(0.0 <= p["probability"] <= 1.0 for p in probs)
+    assert probs == sorted(probs, key=lambda p: p["probability"], reverse=True)
+    assert math.isclose(sum(p["probability"] for p in probs), 1.0, abs_tol=1e-3)
+    assert pj["asd_diagnostic_model_status"] == "unavailable"
+
+    # 4. Cross-account isolation: User B sees 0 analyses and cannot predict on User A's analysis
+    assert client_b.post("/api/v1/auth/demo").status_code == 200
+    csrf_b = {"X-CSRF-Token": client_b.cookies.get("asdinsight_csrf", "")}
+    assert client_b.get("/api/v1/research/activity/analyses").json() == []
+    assert (
+        client_b.post(
+            "/api/v1/research/activity/predict",
+            json={"analysis_id": good_id},
+            headers=csrf_b,
+        ).status_code
+        == 403
+    )
+
+    # 5. /api/v1/health diagnostic fields untouched
+    health = client_a.get("/api/v1/health").json()
+    assert health["model_loaded"] is False
+    assert health["model_version"] is None
+
+    # 6. Unavailable research model returns 503 on /analyses
+    svc_off = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        auto_load_research_activity=False,
+        db_path=tmp_path / "state" / "demo_off.sqlite3",
+    )
+    c_off = TestClient(create_app(service=svc_off))
+    assert c_off.post("/api/v1/auth/demo").status_code == 200
+    assert c_off.get("/api/v1/research/activity/analyses").status_code == 503
+
+    svc.close()
+    svc_off.close()
+
+
+def test_research_evaluation_loader_metrics_cm_and_missing_cases(tmp_path: Path) -> None:
+    """Phase 5 Prompt 3: genuine evaluation metrics, exact CM->per-class derivation, honest missing states."""
+    ev = load_research_evaluation_report(expected_feature_schema_version="1.0.0")
+    assert ev.available is True
+    assert ev.status == "evaluation_ready"
+    assert ev.non_diagnostic is True
+    assert ev.experimental is True
+    assert ev.asd_diagnostic_model_status == "unavailable"
+    assert ev.dataset_source == "MMASD"
+    assert ev.modality == "romp_2d"
+    assert ev.num_clips == 110
+    assert ev.num_participants == 31
+    assert ev.num_classes == 11
+    assert ev.grouping_variable == "subject_id"
+    assert ev.selected_model == "random_forest"
+    assert len(ev.models) == 3
+    assert len(ev.unavailable_artifacts) >= 4
+
+    # Never leak server paths or joblib filenames
+    ev_json = ev.model_dump_json()
+    assert "research_model.joblib" not in ev_json
+    assert "C:\\" not in ev_json and "c:\\" not in ev_json
+
+    # Cross-verify mathematically derived per-class metrics against saved OOF macro averages for ALL 3 models
+    for m in ev.models:
+        assert m.confusion_matrix.available is True
+        assert m.confusion_matrix.total_samples == 110
+        assert len(m.confusion_matrix.labels) == 11
+        assert len(m.confusion_matrix.matrix) == 11
+        assert all(len(r) == 11 for r in m.confusion_matrix.matrix)
+        assert len(m.per_class_metrics) == 11
+        assert m.per_class_metrics_source.startswith("Derived mathematically")
+        assert sum(pc.support for pc in m.per_class_metrics) == 110
+
+        derived_macro_p = sum(pc.precision for pc in m.per_class_metrics) / 11.0
+        derived_macro_r = sum(pc.recall for pc in m.per_class_metrics) / 11.0
+        derived_macro_f1 = sum(pc.f1_score for pc in m.per_class_metrics) / 11.0
+        assert math.isclose(derived_macro_p, m.oof_macro_precision or 0.0, abs_tol=1e-5)
+        assert math.isclose(derived_macro_r, m.oof_macro_recall or 0.0, abs_tol=1e-5)
+        assert math.isclose(derived_macro_f1, m.oof_macro_f1 or 0.0, abs_tol=1e-5)
+        assert math.isclose(derived_macro_r, m.oof_balanced_accuracy or 0.0, abs_tol=1e-5)
+
+        if m.is_selected:
+            assert m.model_name == "random_forest"
+            assert math.isclose(m.oof_macro_f1 or 0.0, 0.5122, abs_tol=1e-3)
+            assert math.isclose(m.oof_balanced_accuracy or 0.0, 0.5182, abs_tol=1e-3)
+            assert math.isclose(m.training_macro_f1_mean or 0.0, 0.9956, abs_tol=1e-3)
+            assert math.isclose(m.cv_macro_f1_mean or 0.0, 0.4725, abs_tol=1e-3)
+            assert math.isclose(m.cv_macro_f1_std or 0.0, 0.0567, abs_tol=1e-3)
+            assert math.isclose(m.overfitting_gap_macro_f1 or 0.0, 0.4834, abs_tol=1e-3)
+
+    # Unapproved custom directory rejected
+    copied = _copy_approved_artifact(tmp_path / "eval_unapproved")
+    bad_dir_res = load_research_evaluation_report(copied, _allow_custom_dir_for_testing=False)
+    assert bad_dir_res.available is False and bad_dir_res.status == "invalid_metadata"
+
+    # Missing evaluation_results.json handled cleanly
+    missing_dir = _copy_approved_artifact(tmp_path / "eval_missing")
+    (missing_dir / "evaluation_results.json").unlink()
+    miss_res = load_research_evaluation_report(missing_dir, _allow_custom_dir_for_testing=True)
+    assert miss_res.available is False and miss_res.status == "evaluation_missing"
+
+    # Schema mismatch handled cleanly
+    schema_res = load_research_evaluation_report(
+        copied, expected_feature_schema_version="9.9.9", _allow_custom_dir_for_testing=True
+    )
+    assert schema_res.available is False and schema_res.status == "incompatible_schema"
+
+    # Missing/malformed confusion matrix never fabricates data
+    no_cm_dir = _copy_approved_artifact(tmp_path / "eval_no_cm")
+    ev_path = no_cm_dir / "evaluation_results.json"
+    raw = json.loads(ev_path.read_text(encoding="utf-8"))
+    raw["model_results"]["random_forest"].pop("confusion_matrix", None)
+    raw["model_results"]["logistic_regression"]["confusion_matrix"] = [[1, 2], [3]]  # malformed shape
+    ev_path.write_text(json.dumps(raw), encoding="utf-8")
+    no_cm_res = load_research_evaluation_report(no_cm_dir, _allow_custom_dir_for_testing=True)
+    assert no_cm_res.available is True
+    rf_m = next(m for m in no_cm_res.models if m.model_name == "random_forest")
+    lr_m = next(m for m in no_cm_res.models if m.model_name == "logistic_regression")
+    assert rf_m.confusion_matrix.available is False and rf_m.per_class_metrics == []
+    assert lr_m.confusion_matrix.available is False and lr_m.per_class_metrics == []
+
+
+def test_research_evaluation_api_auth_separation_and_frontend_contract(tmp_path: Path) -> None:
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "eval_api_tmp"
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        auto_load_research_activity=True,
+        db_path=tmp_path / "state" / "eval_api.sqlite3",
+    )
+    client = TestClient(create_app(service=svc))
+
+    # Anonymous rejected with 401
+    assert client.get("/api/v1/research/activity/evaluation").status_code == 401
+
+    # /api/v1/health diagnostic fields unchanged
+    health = client.get("/api/v1/health").json()
+    assert health["model_loaded"] is False
+    assert health["model_version"] is None
+
+    # Authenticated succeeds with honest non-diagnostic evaluation payload
+    assert client.post("/api/v1/auth/demo").status_code == 200
+    resp = client.get("/api/v1/research/activity/evaluation")
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["available"] is True
+    assert payload["asd_diagnostic_model_status"] == "unavailable"
+    assert payload["non_diagnostic"] is True
+    assert payload["selected_model"] == "random_forest"
+    assert "research_model.joblib" not in resp.text
+
+    # Frontend rendering contracts
+    static_dir = Path(__file__).resolve().parents[1] / "src" / "asdinsight" / "web" / "static"
+    html_text = (static_dir / "index.html").read_text(encoding="utf-8")
+    js_text = (static_dir / "app.js").read_text(encoding="utf-8")
+    assert "researchEvalView" in html_text
+    assert "reMetricCardsGrid" in html_text
+    assert "reComparisonChart" in html_text
+    assert "reCmWrap" in html_text
+    assert "rePerClassWrap" in html_text
+    assert "reUnavailableList" in html_text
+    assert "/api/v1/research/activity/evaluation" in js_text
+    assert "loadResearchEvaluationPage" in js_text
+    assert "researchEvalData = null" in js_text
+    svc.close()

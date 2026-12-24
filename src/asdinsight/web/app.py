@@ -33,9 +33,11 @@ from asdinsight.schemas import (
     HealthResponse,
     ProfileUpdateRequest,
     ReportHistoryItem,
+    ResearchActivityEligibleAnalysisItem,
     ResearchActivityPredictionRequest,
     ResearchActivityPredictionResponse,
     ResearchActivityStatusResponse,
+    ResearchEvaluationResponse,
     ScreeningAnalysisResult,
     SkeletonAnalysisRequest,
     UserSessionResponse,
@@ -452,6 +454,29 @@ def create_app(
         svc = _get_service(request)
         _ = _require_user(request, svc)
         return svc.get_research_activity_status()
+
+    @application.get(
+        "/api/v1/research/activity/evaluation",
+        response_model=ResearchEvaluationResponse,
+    )
+    async def research_activity_evaluation(request: Request) -> ResearchEvaluationResponse:
+        svc = _get_service(request)
+        _ = _require_user(request, svc)
+        return svc.get_research_evaluation_report()
+
+    @application.get(
+        "/api/v1/research/activity/analyses",
+        response_model=list[ResearchActivityEligibleAnalysisItem],
+    )
+    async def research_activity_analyses(
+        request: Request,
+    ) -> list[ResearchActivityEligibleAnalysisItem]:
+        svc = _get_service(request)
+        user = _require_user(request, svc)
+        try:
+            return svc.list_research_activity_analyses_for_user(user.user_id, limit=50)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @application.post(
         "/api/v1/research/activity/predict",

@@ -5,6 +5,8 @@
     resultsView: ["Pipeline Output", "Behavioral Results"],
     howItWorksView: ["Methodology", "How It Works"],
     researchView: ["Academic Foundations", "Research & Datasets"],
+    researchDemoView: ["Experimental Research", "MMASD Activity Demo"],
+    researchEvalView: ["Offline Evaluation", "Research Evaluation"],
     reportsView: ["Account Archive", "Previous Reports"],
     aboutView: ["Clinical & Ethical Scope", "About ASDInsight"],
     settingsView: ["Preferences & Security", "Settings"],
@@ -16,6 +18,10 @@
   let previewObjectUrl = null;
   let currentResult = null;
   let researchActivityStatus = null;
+  let researchDemoMode = "saved";
+  let researchEligibleAnalyses = [];
+  let researchEvalData = null;
+  let activeEvalModelName = null;
 
   const authPage = document.getElementById("authPage");
   const appShell = document.getElementById("appShell");
@@ -291,23 +297,56 @@
 
     // Clear isolated MMASD research activity-recognition state
     researchActivityStatus = null;
+    researchEligibleAnalyses = [];
+    document.getElementById("dashRaAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
+    document.getElementById("dashRaModelStatusPill").textContent = "Activity Model: Signed Out";
+    document.getElementById("dashRaModelStatusPill").className = "status-pill pill-outline";
     document.getElementById("raAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
     document.getElementById("raModelStatusPill").textContent = "Activity Model: Signed Out";
     document.getElementById("raModelStatusPill").className = "status-pill pill-outline";
     document.getElementById("raStatusMessage").textContent = "Sign in to check research artifact status.";
     document.getElementById("raMetadataGrid").innerHTML = "";
     document.getElementById("raMetadataGrid").hidden = true;
+    document.getElementById("raOverfitCallout").hidden = true;
+    document.getElementById("raOverfitText").textContent = "";
+    document.getElementById("raClassesWrap").innerHTML = "";
     document.getElementById("raLimitationsList").innerHTML = "";
-    document.getElementById("raReportSelect").innerHTML = '<option value="">— Paste 27-feature JSON below instead —</option>';
+    document.getElementById("raReportSelect").innerHTML = '<option value="">— No analyses loaded —</option>';
+    document.getElementById("raAnalysesEmptyState").hidden = true;
+    document.getElementById("raSelectedAnalysisPanel").hidden = true;
+    document.getElementById("raFeatureInspectorBody").innerHTML = "";
     document.getElementById("raFeaturesInput").value = "";
     document.getElementById("raLoadTemplateBtn").disabled = true;
     document.getElementById("raPredictBtn").disabled = true;
+    document.getElementById("raLoadingNote").hidden = true;
     document.getElementById("researchActivityResultBox").hidden = true;
+    document.getElementById("raImputationWarningBox").hidden = true;
+    document.getElementById("raImputationWarningText").textContent = "";
     document.getElementById("raPredictionMetaGrid").innerHTML = "";
     document.getElementById("raInputQualityBox").textContent = "";
     document.getElementById("raProbabilitiesWrap").innerHTML = "";
     document.getElementById("raPredictionWarnings").innerHTML = "";
+    setResearchDemoMode("saved");
     hideBanner(document.getElementById("researchActivityFeedback"));
+
+    // Clear Research Evaluation dashboard state
+    researchEvalData = null;
+    activeEvalModelName = null;
+    document.getElementById("reAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
+    document.getElementById("reEvalStatusPill").textContent = "Evaluation: Signed Out";
+    document.getElementById("reEvalStatusPill").className = "status-pill pill-outline";
+    document.getElementById("reStatusMessage").textContent = "Sign in to load evaluation artifacts.";
+    document.getElementById("researchEvalContent").hidden = true;
+    document.getElementById("reOverviewGrid").innerHTML = "";
+    document.getElementById("reMetricCardsGrid").innerHTML = "";
+    document.getElementById("reComparisonChart").innerHTML = "";
+    document.getElementById("reModelTabs").innerHTML = "";
+    document.getElementById("reFoldTableBody").innerHTML = "";
+    document.getElementById("reCmWrap").innerHTML = "";
+    document.getElementById("rePerClassWrap").innerHTML = "";
+    document.getElementById("reUnavailableList").innerHTML = "";
+    document.getElementById("reLimitationsList").innerHTML = "";
+    hideBanner(document.getElementById("researchEvalFeedback"));
 
     hideBanner(document.getElementById("dashboardFeedback"));
     hideBanner(document.getElementById("reportsFeedback"));
@@ -358,6 +397,8 @@
 
     if (pageId === "dashboardView") loadDashboard();
     if (pageId === "researchView") loadDatasets();
+    if (pageId === "researchDemoView") loadResearchDemoPage();
+    if (pageId === "researchEvalView") loadResearchEvaluationPage();
     if (pageId === "reportsView") loadPreviousReports();
     if (pageId === "settingsView") syncSettingsView();
   }
@@ -445,17 +486,6 @@
         });
       }
 
-      // Populate optional saved-report selector for the isolated research activity workflow
-      const raSel = document.getElementById("raReportSelect");
-      const prevVal = raSel.value;
-      raSel.innerHTML = '<option value="">— Paste 27-feature JSON below instead —</option>' +
-        (data.recent_reports || []).map((r) => (
-          `<option value="${esc(r.analysis_id)}">${esc(r.source_filename || r.analysis_id)} (${esc(r.analysis_id)})</option>`
-        )).join("");
-      if (prevVal && (data.recent_reports || []).some((r) => r.analysis_id === prevVal)) {
-        raSel.value = prevVal;
-      }
-
       // Independently fetch isolated MMASD research activity-recognition status
       await loadResearchActivityStatus();
     } catch (err) {
@@ -465,74 +495,241 @@
     }
   }
 
-  // ---------------- ISOLATED MMASD RESEARCH ACTIVITY RECOGNITION ----------------
+  // ---------------- ISOLATED MMASD RESEARCH ACTIVITY DEMONSTRATION ----------------
+
+  function setResearchDemoMode(mode) {
+    researchDemoMode = mode === "json" ? "json" : "saved";
+    const isSaved = researchDemoMode === "saved";
+    document.getElementById("raTabSaved").classList.toggle("active", isSaved);
+    document.getElementById("raTabSaved").setAttribute("aria-selected", String(isSaved));
+    document.getElementById("raTabJson").classList.toggle("active", !isSaved);
+    document.getElementById("raTabJson").setAttribute("aria-selected", String(!isSaved));
+    document.getElementById("raSavedModePanel").hidden = !isSaved;
+    document.getElementById("raJsonModePanel").hidden = isSaved;
+    hideBanner(document.getElementById("researchActivityFeedback"));
+    updateResearchPredictButtonState();
+  }
+
+  document.getElementById("raTabSaved").addEventListener("click", () => setResearchDemoMode("saved"));
+  document.getElementById("raTabJson").addEventListener("click", () => setResearchDemoMode("json"));
+
+  function updateResearchPredictButtonState() {
+    const btn = document.getElementById("raPredictBtn");
+    if (!researchActivityStatus || !researchActivityStatus.available) {
+      btn.disabled = true;
+      return;
+    }
+    if (researchDemoMode === "saved") {
+      const selId = document.getElementById("raReportSelect").value;
+      const item = researchEligibleAnalyses.find((a) => a.analysis_id === selId);
+      btn.disabled = !(item && item.eligible);
+    } else {
+      btn.disabled = false;
+    }
+  }
+
+  function formatClassLabel(name) {
+    const tokens = String(name || "").split("_");
+    if (tokens.length > 1 && tokens[tokens.length - 1].length <= 3 && /^[a-z]+$/i.test(tokens[tokens.length - 1])) {
+      tokens.pop();
+    }
+    return tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(" ");
+  }
+
+  async function loadResearchDemoPage() {
+    await loadResearchActivityStatus();
+    if (researchActivityStatus && researchActivityStatus.available) {
+      await loadResearchEligibleAnalyses();
+    }
+  }
 
   async function loadResearchActivityStatus() {
     const asdPill = document.getElementById("raAsdStatusPill");
     const modelPill = document.getElementById("raModelStatusPill");
+    const dashAsdPill = document.getElementById("dashRaAsdStatusPill");
+    const dashModelPill = document.getElementById("dashRaModelStatusPill");
     const msgEl = document.getElementById("raStatusMessage");
     const metaGrid = document.getElementById("raMetadataGrid");
+    const overfitBox = document.getElementById("raOverfitCallout");
+    const overfitText = document.getElementById("raOverfitText");
+    const classesWrap = document.getElementById("raClassesWrap");
     const limList = document.getElementById("raLimitationsList");
     const discEl = document.getElementById("raDisclaimerText");
     const tmplBtn = document.getElementById("raLoadTemplateBtn");
-    const predBtn = document.getElementById("raPredictBtn");
 
     try {
       const st = await apiJson("/api/v1/research/activity/status");
       researchActivityStatus = st;
-      asdPill.textContent = st.asd_diagnostic_model_status === "unavailable"
+      const asdLabel = st.asd_diagnostic_model_status === "unavailable"
         ? "ASD Diagnostic Model: Unavailable"
         : "ASD Diagnostic Model: Loaded";
-      asdPill.className = `status-pill ${st.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+      const asdClass = `status-pill ${st.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+      asdPill.textContent = asdLabel;
+      asdPill.className = asdClass;
+      dashAsdPill.textContent = asdLabel;
+      dashAsdPill.className = asdClass;
 
-      if (st.available) {
-        modelPill.textContent = "Activity Model: Experimental Ready";
-        modelPill.className = "status-pill pill-seafoam";
-      } else {
-        modelPill.textContent = `Activity Model: Unavailable (${st.status})`;
-        modelPill.className = "status-pill pill-danger";
-      }
+      const modelLabel = st.available
+        ? "Activity Model: Experimental Ready"
+        : `Activity Model: Unavailable (${st.status})`;
+      const modelClass = `status-pill ${st.available ? "pill-seafoam" : "pill-danger"}`;
+      modelPill.textContent = modelLabel;
+      modelPill.className = modelClass;
+      dashModelPill.textContent = modelLabel;
+      dashModelPill.className = modelClass;
 
       msgEl.textContent = st.status_message;
       discEl.textContent = st.disclaimer;
       limList.innerHTML = (st.limitations || []).map((l) => `<li>${esc(l)}</li>`).join("");
+      classesWrap.innerHTML = (st.classes || [])
+        .map((c) => `<span class="class-chip" title="${esc(c)}">${esc(formatClassLabel(c))}</span>`)
+        .join("");
 
       if (st.available && st.provenance) {
         const prov = st.provenance;
         const ev = prov.evaluation_summary || {};
+        const fmt = (v, d = 4) => (v !== null && v !== undefined ? Number(v).toFixed(d) : "N/A");
+        const cvStr = ev.cv_macro_f1_mean !== null && ev.cv_macro_f1_mean !== undefined
+          ? `${fmt(ev.cv_macro_f1_mean)} ± ${fmt(ev.cv_macro_f1_std || 0)}`
+          : "N/A";
         const chips = [
-          ["Model / Task", `${prov.model_name} · ${prov.task_name}`],
           ["Dataset / Modality", `${prov.dataset_source} · ${prov.modality}`],
-          ["Artifact ID", prov.artifact_id],
+          ["Selected Baseline", prov.model_name],
+          ["Sample / Participants", `${ev.num_valid_records ?? "N/A"} clips · ${ev.num_participants ?? "N/A"} participants`],
           ["Classes / Features", `${(st.classes || []).length} classes · ${st.expected_feature_count} features`],
-          ["OOF Macro-F1", ev.oof_macro_f1 !== null && ev.oof_macro_f1 !== undefined ? Number(ev.oof_macro_f1).toFixed(4) : "N/A"],
-          ["Train Macro-F1", ev.training_macro_f1_mean !== null && ev.training_macro_f1_mean !== undefined ? Number(ev.training_macro_f1_mean).toFixed(4) : "N/A"],
-          ["CV Macro-F1", ev.cv_macro_f1_mean !== null && ev.cv_macro_f1_mean !== undefined ? `${Number(ev.cv_macro_f1_mean).toFixed(4)} ± ${Number(ev.cv_macro_f1_std || 0).toFixed(4)}` : "N/A"],
-          ["Schema Version", prov.feature_schema_version],
+          ["OOF Macro-F1", fmt(ev.oof_macro_f1)],
+          ["OOF Balanced Accuracy", fmt(ev.oof_balanced_accuracy)],
+          ["Training Macro-F1", fmt(ev.training_macro_f1_mean)],
+          ["CV Macro-F1 (5-fold)", cvStr],
+          ["Train-to-OOF F1 Gap", fmt(ev.overfitting_gap_macro_f1)],
+          ["Artifact ID / Schema", `${prov.artifact_id} · v${prov.feature_schema_version}`],
         ];
         metaGrid.innerHTML = chips
           .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
           .join("");
         metaGrid.hidden = false;
+
+        if (ev.overfitting_gap_macro_f1 !== null && ev.overfitting_gap_macro_f1 !== undefined) {
+          overfitText.textContent =
+            `Training Macro-F1 (${fmt(ev.training_macro_f1_mean)}) minus OOF Macro-F1 (${fmt(ev.oof_macro_f1)}) = ${fmt(ev.overfitting_gap_macro_f1)}. ` +
+            "This substantial gap indicates overfitting on the small 110-clip subset. Results are preliminary ordinary participant-grouped CV, NOT independent external validation and NOT ASD screening.";
+          overfitBox.hidden = false;
+        } else {
+          overfitBox.hidden = true;
+        }
         tmplBtn.disabled = false;
-        predBtn.disabled = false;
       } else {
         metaGrid.innerHTML = "";
         metaGrid.hidden = true;
+        overfitBox.hidden = true;
         tmplBtn.disabled = true;
-        predBtn.disabled = true;
       }
+      updateResearchPredictButtonState();
     } catch (err) {
       if (handleAuthExpired(err)) return;
       researchActivityStatus = null;
       modelPill.textContent = "Activity Model: Status Unavailable";
       modelPill.className = "status-pill pill-danger";
+      dashModelPill.textContent = "Activity Model: Status Unavailable";
+      dashModelPill.className = "status-pill pill-danger";
       msgEl.textContent = `Could not inspect research model status: ${err.message}`;
       metaGrid.hidden = true;
+      overfitBox.hidden = true;
       tmplBtn.disabled = true;
-      predBtn.disabled = true;
+      updateResearchPredictButtonState();
     }
   }
+
+  async function loadResearchEligibleAnalyses() {
+    const sel = document.getElementById("raReportSelect");
+    const emptyBox = document.getElementById("raAnalysesEmptyState");
+    const detailPanel = document.getElementById("raSelectedAnalysisPanel");
+    const fb = document.getElementById("researchActivityFeedback");
+    hideBanner(fb);
+    sel.innerHTML = '<option value="">Loading your analyses...</option>';
+    try {
+      const items = await apiJson("/api/v1/research/activity/analyses");
+      researchEligibleAnalyses = Array.isArray(items) ? items : [];
+      if (!researchEligibleAnalyses.length) {
+        sel.innerHTML = '<option value="">— No saved analyses available —</option>';
+        emptyBox.hidden = false;
+        detailPanel.hidden = true;
+        updateResearchPredictButtonState();
+        return;
+      }
+      emptyBox.hidden = true;
+      const prev = sel.value;
+      sel.innerHTML = researchEligibleAnalyses.map((item) => {
+        const tag = item.eligible
+          ? (item.will_use_median_imputation ? "Eligible · Imputed" : "Eligible")
+          : "Ineligible";
+        const label = `${item.source_filename || item.analysis_id} [${tag} · ${item.finite_feature_count}/${item.expected_feature_count}]`;
+        return `<option value="${esc(item.analysis_id)}">${esc(label)}</option>`;
+      }).join("");
+      if (prev && researchEligibleAnalyses.some((a) => a.analysis_id === prev)) {
+        sel.value = prev;
+      }
+      renderSelectedAnalysisEligibility(sel.value);
+      updateResearchPredictButtonState();
+    } catch (err) {
+      if (handleAuthExpired(err)) return;
+      researchEligibleAnalyses = [];
+      sel.innerHTML = '<option value="">— Unable to load analyses —</option>';
+      detailPanel.hidden = true;
+      showBanner(fb, `Could not load saved analyses: ${err.message}`);
+      updateResearchPredictButtonState();
+    }
+  }
+
+  function renderSelectedAnalysisEligibility(analysisId) {
+    const panel = document.getElementById("raSelectedAnalysisPanel");
+    const item = researchEligibleAnalyses.find((a) => a.analysis_id === analysisId);
+    if (!item) {
+      panel.hidden = true;
+      return;
+    }
+    document.getElementById("raSelectedTitle").textContent =
+      `Feature Check: ${item.source_filename || item.analysis_id}`;
+    const pill = document.getElementById("raSelectedEligibilityPill");
+    if (item.eligible && !item.will_use_median_imputation) {
+      pill.textContent = "Eligible (Complete)";
+      pill.className = "status-pill pill-seafoam";
+    } else if (item.eligible) {
+      pill.textContent = `Eligible (${item.missing_feature_count} Imputed)`;
+      pill.className = "status-pill pill-warn";
+    } else {
+      pill.textContent = "Ineligible";
+      pill.className = "status-pill pill-danger";
+    }
+    document.getElementById("raSelectedReason").textContent = item.eligibility_reason;
+
+    const tbody = document.getElementById("raFeatureInspectorBody");
+    const keys = Object.keys(item.available_features || {}).sort();
+    tbody.innerHTML = keys.map((k) => {
+      const val = item.available_features[k];
+      const isOk = val !== null && val !== undefined;
+      return `
+        <tr>
+          <td><code>${esc(k)}</code></td>
+          <td class="${isOk ? "feat-status-ok" : "feat-status-miss"}">${isOk ? "Finite" : "Missing (median-imputed)"}</td>
+          <td>${isOk ? esc(Number(val).toFixed(4)) : "—"}</td>
+        </tr>`;
+    }).join("");
+    panel.hidden = false;
+  }
+
+  document.getElementById("raReportSelect").addEventListener("change", (e) => {
+    renderSelectedAnalysisEligibility(e.target.value);
+    updateResearchPredictButtonState();
+  });
+
+  document.getElementById("raRefreshAnalysesBtn").addEventListener("click", () => {
+    if (researchActivityStatus && researchActivityStatus.available) {
+      loadResearchEligibleAnalyses();
+    } else {
+      loadResearchDemoPage();
+    }
+  });
 
   document.getElementById("raLoadTemplateBtn").addEventListener("click", () => {
     if (!researchActivityStatus || !researchActivityStatus.expected_feature_names) return;
@@ -540,7 +737,6 @@
     for (const key of researchActivityStatus.expected_feature_names) {
       obj[key] = null;
     }
-    document.getElementById("raReportSelect").value = "";
     document.getElementById("raFeaturesInput").value = JSON.stringify(obj, null, 2);
   });
 
@@ -549,15 +745,29 @@
     const fb = document.getElementById("researchActivityFeedback");
     const resBox = document.getElementById("researchActivityResultBox");
     const btn = document.getElementById("raPredictBtn");
+    const loadingNote = document.getElementById("raLoadingNote");
     hideBanner(fb);
     resBox.hidden = true;
 
-    const selectedReportId = document.getElementById("raReportSelect").value.trim();
-    const rawJson = document.getElementById("raFeaturesInput").value.trim();
     let payload;
-    if (selectedReportId) {
+    if (researchDemoMode === "saved") {
+      const selectedReportId = document.getElementById("raReportSelect").value.trim();
+      const item = researchEligibleAnalyses.find((a) => a.analysis_id === selectedReportId);
+      if (!selectedReportId || !item) {
+        showBanner(fb, "Select one of your saved analyses first, or switch to Paste Feature JSON.");
+        return;
+      }
+      if (!item.eligible) {
+        showBanner(fb, `Selected analysis is not eligible: ${item.eligibility_reason}`);
+        return;
+      }
       payload = { analysis_id: selectedReportId };
-    } else if (rawJson) {
+    } else {
+      const rawJson = document.getElementById("raFeaturesInput").value.trim();
+      if (!rawJson) {
+        showBanner(fb, "Paste a structured 27-feature JSON payload first (or click Load Null Feature Template).");
+        return;
+      }
       try {
         const parsed = JSON.parse(rawJson);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -568,12 +778,10 @@
         showBanner(fb, `Invalid feature JSON: ${err.message}`);
         return;
       }
-    } else {
-      showBanner(fb, "Select a saved analysis report or paste a structured 27-feature JSON payload first.");
-      return;
     }
 
     btn.disabled = true;
+    loadingNote.hidden = false;
     try {
       const pred = await apiJson("/api/v1/research/activity/predict", {
         method: "POST",
@@ -581,12 +789,14 @@
         body: JSON.stringify(payload),
       });
       renderResearchActivityPrediction(pred);
+      showBanner(fb, "Experimental activity prediction returned from the verified MMASD research API.", false);
     } catch (err) {
       if (!handleAuthExpired(err)) {
         showBanner(fb, `Activity prediction unavailable: ${err.message}`);
       }
     } finally {
-      btn.disabled = !(researchActivityStatus && researchActivityStatus.available);
+      loadingNote.hidden = true;
+      updateResearchPredictButtonState();
     }
   });
 
@@ -597,13 +807,24 @@
 
     const iq = pred.input_quality;
     const prov = pred.provenance;
+    const impBox = document.getElementById("raImputationWarningBox");
+    const impText = document.getElementById("raImputationWarningText");
+    if (iq.imputed_feature_count > 0) {
+      impText.textContent =
+        `${iq.imputed_feature_count} of ${iq.expected_feature_count} expected features were missing and replaced with training-set medians via SimpleImputer(strategy='median'). Prediction reliability is reduced when imputation is used.`;
+      impBox.hidden = false;
+    } else {
+      impText.textContent = "";
+      impBox.hidden = true;
+    }
+
     const metaChips = [
-      ["Predicted Class", pred.predicted_class_label],
-      ["Model Class Prob.", Number(pred.top_probability).toFixed(4)],
+      ["Predicted Activity (Est.)", pred.predicted_class_label],
+      ["Model Probability", Number(pred.top_probability).toFixed(4)],
       ["Input Quality", `${iq.finite_feature_count}/${iq.expected_feature_count} finite (${iq.quality_status})`],
-      ["Imputed Features", String(iq.imputed_feature_count)],
+      ["Missing / Imputed", `${iq.missing_feature_count} / ${iq.imputed_feature_count}`],
       ["Provenance", `${prov.dataset_source} · ${prov.model_version}`],
-      ["Artifact ID", prov.artifact_id],
+      ["Artifact ID / Schema", `${prov.artifact_id} · v${prov.feature_schema_version}`],
     ];
     document.getElementById("raPredictionMetaGrid").innerHTML = metaChips
       .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
@@ -625,6 +846,282 @@
       .map((w) => `<li>${esc(w)}</li>`)
       .join("");
     resBox.hidden = false;
+  }
+
+  // ---------------- RESEARCH EVALUATION DASHBOARD ----------------
+
+  function prettyModelName(name) {
+    const map = {
+      random_forest: "Random Forest",
+      logistic_regression: "Logistic Regression",
+      svm_rbf: "SVM (RBF)",
+    };
+    return map[name] || prettyName(name);
+  }
+
+  async function loadResearchEvaluationPage() {
+    const fb = document.getElementById("researchEvalFeedback");
+    const content = document.getElementById("researchEvalContent");
+    const asdPill = document.getElementById("reAsdStatusPill");
+    const statusPill = document.getElementById("reEvalStatusPill");
+    const msgEl = document.getElementById("reStatusMessage");
+    hideBanner(fb);
+
+    try {
+      const data = await apiJson("/api/v1/research/activity/evaluation");
+      researchEvalData = data;
+      asdPill.textContent = data.asd_diagnostic_model_status === "unavailable"
+        ? "ASD Diagnostic Model: Unavailable"
+        : "ASD Diagnostic Model: Loaded";
+      asdPill.className = `status-pill ${data.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+
+      if (!data.available) {
+        statusPill.textContent = `Evaluation: Unavailable (${data.status})`;
+        statusPill.className = "status-pill pill-danger";
+        msgEl.textContent = data.status_message;
+        content.hidden = true;
+        return;
+      }
+
+      statusPill.textContent = "Evaluation: Verified Offline CV";
+      statusPill.className = "status-pill pill-seafoam";
+      msgEl.textContent = data.status_message;
+      document.getElementById("reDisclaimerText").textContent = data.disclaimer;
+      document.getElementById("reArtifactBadge").textContent = `${data.artifact_id || "MMASD"} · schema v${data.feature_schema_version || "?"}`;
+
+      // A. Experiment overview
+      const overviewChips = [
+        ["Dataset", data.dataset_source],
+        ["Feature Representation", `ROMP 2D skeleton features (${data.modality}, ${data.usable_feature_count ?? "?"} usable)`],
+        ["Number of Clips", String(data.num_clips ?? "N/A")],
+        ["Number of Participants", String(data.num_participants ?? "N/A")],
+        ["Number of Classes", String(data.num_classes ?? "N/A")],
+        ["Evaluation Strategy", data.split_strategy || "N/A"],
+        ["Grouping Variable", data.grouping_variable || "subject_id"],
+        ["Target Variable", data.target_variable || "activity_label"],
+      ];
+      document.getElementById("reOverviewGrid").innerHTML = overviewChips
+        .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+        .join("");
+
+      const models = data.models || [];
+      const selected = models.find((m) => m.is_selected) || models[0];
+      if (!selected) {
+        showBanner(fb, "Evaluation file contained no model result entries.");
+        content.hidden = true;
+        return;
+      }
+
+      const fmt = (v, d = 4) => (v !== null && v !== undefined ? Number(v).toFixed(d) : "Unavailable");
+      document.getElementById("reSelectedModelBadge").textContent = `Selected: ${prettyModelName(selected.model_name)}`;
+      document.getElementById("reMetricsHeading").textContent =
+        `Training vs. Cross-Validation vs. Out-of-Fold Metrics (${prettyModelName(selected.model_name)})`;
+
+      const cvText = selected.cv_macro_f1_mean !== null && selected.cv_macro_f1_mean !== undefined
+        ? `${fmt(selected.cv_macro_f1_mean)} ± ${fmt(selected.cv_macro_f1_std || 0)}`
+        : "Unavailable";
+      const metricCards = [
+        {
+          label: "OOF Macro-F1 (Unseen)",
+          value: fmt(selected.oof_macro_f1),
+          desc: "Average F1 across all 11 activities on pooled unseen-participant predictions. Higher is better (max 1.0).",
+          warn: false,
+        },
+        {
+          label: "OOF Balanced Accuracy",
+          value: fmt(selected.oof_balanced_accuracy),
+          desc: "Average recall across all 11 classes so no single activity dominates the accuracy score.",
+          warn: false,
+        },
+        {
+          label: "CV Macro-F1 (5-Fold)",
+          value: cvText,
+          desc: "Mean ± standard deviation across the 5 participant-grouped validation folds.",
+          warn: false,
+        },
+        {
+          label: "Training Macro-F1 (Seen)",
+          value: fmt(selected.training_macro_f1_mean),
+          desc: "Score on data the model already trained on. NOT evidence of generalization.",
+          warn: true,
+        },
+        {
+          label: "Train-to-OOF F1 Gap",
+          value: fmt(selected.overfitting_gap_macro_f1),
+          desc: "Training Macro-F1 minus OOF Macro-F1. Large positive gaps signal overfitting.",
+          warn: true,
+        },
+      ];
+      document.getElementById("reMetricCardsGrid").innerHTML = metricCards.map((c) => `
+        <div class="eval-metric-card ${c.warn ? "warn-accent" : ""}">
+          <span class="em-label">${esc(c.label)}</span>
+          <span class="em-value">${esc(c.value)}</span>
+          <p class="em-desc">${esc(c.desc)}</p>
+        </div>
+      `).join("");
+
+      const ovBox = document.getElementById("reOverfitCallout");
+      if (selected.overfitting_gap_macro_f1 !== null && selected.overfitting_gap_macro_f1 !== undefined) {
+        document.getElementById("reOverfitText").textContent =
+          `${prettyModelName(selected.model_name)} scored ${fmt(selected.training_macro_f1_mean)} on training folds vs. ${fmt(selected.oof_macro_f1)} on unseen out-of-fold participants (gap = ${fmt(selected.overfitting_gap_macro_f1)}). Results are preliminary and NOT externally validated.`;
+        ovBox.hidden = false;
+      } else {
+        ovBox.hidden = true;
+      }
+
+      // Baseline comparison bars
+      document.getElementById("reComparisonChart").innerHTML = models.map((m) => {
+        const pct = (v) => (v !== null && v !== undefined ? Math.min(100, Math.round(Number(v) * 100)) : 0);
+        return `
+          <div class="comp-group">
+            <div class="comp-group-head">${esc(prettyModelName(m.model_name))}${m.is_selected ? " · Selected Baseline" : ""}</div>
+            <div class="eval-bar-row"><span>Training</span><div class="bar-track"><div class="eval-bar-fill-train" style="width:${pct(m.training_macro_f1_mean)}%"></div></div><strong>${esc(fmt(m.training_macro_f1_mean))}</strong></div>
+            <div class="eval-bar-row"><span>CV Mean</span><div class="bar-track"><div class="eval-bar-fill-cv" style="width:${pct(m.cv_macro_f1_mean)}%"></div></div><strong>${esc(fmt(m.cv_macro_f1_mean))}</strong></div>
+            <div class="eval-bar-row"><span>OOF</span><div class="bar-track"><div class="eval-bar-fill-oof" style="width:${pct(m.oof_macro_f1)}%"></div></div><strong>${esc(fmt(m.oof_macro_f1))}</strong></div>
+          </div>`;
+      }).join("");
+
+      // Model switcher tabs for C & D
+      activeEvalModelName = selected.model_name;
+      renderEvalModelTabs(models);
+      renderSelectedEvalModelDetail(activeEvalModelName);
+
+      // F. Unavailable & Limitations
+      document.getElementById("reUnavailableList").innerHTML = (data.unavailable_artifacts || [])
+        .map((item) => `<li>${esc(item)}</li>`)
+        .join("");
+      document.getElementById("reLimitationsList").innerHTML = (data.limitations || [])
+        .map((item) => `<li>${esc(item)}</li>`)
+        .join("");
+
+      content.hidden = false;
+    } catch (err) {
+      if (!handleAuthExpired(err)) {
+        statusPill.textContent = "Evaluation: Load Error";
+        statusPill.className = "status-pill pill-danger";
+        msgEl.textContent = "Unable to load evaluation metrics.";
+        content.hidden = true;
+        showBanner(fb, `Could not load research evaluation: ${err.message}`);
+      }
+    }
+  }
+
+  function renderEvalModelTabs(models) {
+    const wrap = document.getElementById("reModelTabs");
+    wrap.innerHTML = models.map((m) => `
+      <button type="button" class="seg-btn ${m.model_name === activeEvalModelName ? "active" : ""}" data-eval-model="${esc(m.model_name)}" role="tab" aria-selected="${String(m.model_name === activeEvalModelName)}">
+        ${esc(prettyModelName(m.model_name))}${m.is_selected ? " ★" : ""}
+      </button>
+    `).join("");
+    wrap.querySelectorAll("[data-eval-model]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeEvalModelName = btn.dataset.evalModel;
+        renderEvalModelTabs(models);
+        renderSelectedEvalModelDetail(activeEvalModelName);
+      });
+    });
+  }
+
+  function renderSelectedEvalModelDetail(modelName) {
+    if (!researchEvalData || !researchEvalData.models) return;
+    const m = researchEvalData.models.find((x) => x.model_name === modelName);
+    if (!m) return;
+
+    // 5-fold table
+    const f1Folds = m.cv_macro_f1_per_fold || [];
+    const balFolds = m.cv_balanced_accuracy_per_fold || [];
+    const nFolds = Math.max(f1Folds.length, balFolds.length);
+    const foldBody = document.getElementById("reFoldTableBody");
+    foldBody.innerHTML = nFolds
+      ? Array.from({ length: nFolds }, (_, i) => `
+          <tr>
+            <td>Fold ${i + 1}</td>
+            <td>${f1Folds[i] !== undefined ? Number(f1Folds[i]).toFixed(4) : "Unavailable"}</td>
+            <td>${balFolds[i] !== undefined ? Number(balFolds[i]).toFixed(4) : "Unavailable"}</td>
+          </tr>
+        `).join("")
+      : "<tr><td colspan='3' class='muted'>Per-fold scores unavailable.</td></tr>";
+
+    // C. Genuine Confusion Matrix
+    const cm = m.confusion_matrix;
+    const cmNote = document.getElementById("reCmNote");
+    const cmLegend = document.getElementById("reCmLegend");
+    const cmWrap = document.getElementById("reCmWrap");
+    cmNote.textContent = cm.note;
+
+    if (!cm.available || !cm.matrix || !cm.matrix.length) {
+      cmLegend.hidden = true;
+      cmWrap.innerHTML = `<div class="empty-state-box"><p class="small muted">${esc(cm.note)}</p></div>`;
+    } else {
+      const flatMax = Math.max(1, ...cm.matrix.flat());
+      document.getElementById("reCmMaxLabel").textContent = String(flatMax);
+      cmLegend.hidden = false;
+      const shortLabels = cm.display_labels.map((lbl, idx) => `${idx + 1}. ${lbl}`);
+      const headerRow = cm.display_labels
+        .map((lbl, idx) => `<th title="Predicted: ${esc(cm.labels[idx])}">${idx + 1}</th>`)
+        .join("");
+      const bodyRows = cm.matrix.map((row, r) => {
+        const cells = row.map((count, c) => {
+          const ratio = count / flatMax;
+          const alpha = count === 0 ? 0.04 : 0.14 + ratio * 0.86;
+          const bg = `rgba(22, 78, 86, ${alpha.toFixed(2)})`;
+          const fg = ratio > 0.55 ? "#FFFFFF" : "#1D2A30";
+          const diagCls = r === c ? "cm-cell-diag" : "";
+          return `<td class="${diagCls}" style="background:${bg};color:${fg}" title="True: ${esc(cm.display_labels[r])} (${esc(cm.labels[r])}) → Predicted: ${esc(cm.display_labels[c])} (${esc(cm.labels[c])}) | Count: ${count}">${count}</td>`;
+        }).join("");
+        return `<tr><th class="cm-sticky-col" title="${esc(cm.labels[r])}">${esc(shortLabels[r])}</th>${cells}</tr>`;
+      }).join("");
+      cmWrap.innerHTML = `
+        <table class="cm-table" aria-label="Out-of-fold confusion matrix for ${esc(prettyModelName(m.model_name))}">
+          <thead><tr><th class="cm-sticky-col">True \\ Pred</th>${headerRow}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      `;
+    }
+
+    // D. Class-Wise Metrics (derived strictly from saved CM)
+    document.getElementById("rePerClassNote").textContent = m.per_class_metrics_source;
+    const pcWrap = document.getElementById("rePerClassWrap");
+    const rows = m.per_class_metrics || [];
+    if (!rows.length) {
+      pcWrap.innerHTML = `<div class="empty-state-box"><p class="small muted">${esc(m.per_class_metrics_source)}</p></div>`;
+    } else {
+      pcWrap.innerHTML = `
+        <table class="data-table compact-table">
+          <thead>
+            <tr>
+              <th>Activity Class</th>
+              <th>Support</th>
+              <th>Predicted</th>
+              <th>TP</th>
+              <th>Precision</th>
+              <th>Recall</th>
+              <th>F1-Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => {
+              const pct = Math.min(100, Math.round(Number(r.f1_score) * 100));
+              return `
+                <tr>
+                  <td title="${esc(r.class_name)}"><strong>${esc(r.display_label)}</strong><div class="muted small"><code>${esc(r.class_name)}</code></div></td>
+                  <td>${r.support}</td>
+                  <td>${r.predicted_count}</td>
+                  <td>${r.true_positives}</td>
+                  <td>${Number(r.precision).toFixed(4)}</td>
+                  <td>${Number(r.recall).toFixed(4)}</td>
+                  <td>
+                    <div class="pc-f1-bar">
+                      <div class="bar-track" style="flex:1"><div class="bar-pos" style="width:${pct}%"></div></div>
+                      <strong>${Number(r.f1_score).toFixed(4)}</strong>
+                    </div>
+                  </td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    }
   }
 
   // ---------------- VIDEO UPLOAD, QA & STAGE PROGRESS ----------------

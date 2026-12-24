@@ -1,0 +1,10 @@
+{
+  "artifact_file": "research_model.joblib",
+  "sha256": "855c67cf5dc2457fd3d8cacecbfa8dd068798a9caa47458f933b2143f782f4b5",
+  "task_name": "mmasd_activity",
+  "dataset_source": "MMASD",
+  "target_variable": "activity_label",
+  "split_strategy": "stratified_group_kfold(n_splits=5, group=subject_id)",
+  "feature_schema_version": "1.0.0",
+  "non_diagnostic": true
+}
