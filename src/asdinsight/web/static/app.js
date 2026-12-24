@@ -1047,7 +1047,9 @@
     const cmNote = document.getElementById("reCmNote");
     const cmLegend = document.getElementById("reCmLegend");
     const cmWrap = document.getElementById("reCmWrap");
-    cmNote.textContent = cm.note;
+    cmNote.textContent = cm.available
+      ? `${cm.note} Numbered columns 1–${cm.labels.length} match the numbered activity rows (for touch/mobile readability).`
+      : cm.note;
 
     if (!cm.available || !cm.matrix || !cm.matrix.length) {
       cmLegend.hidden = true;

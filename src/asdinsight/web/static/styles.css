@@ -520,7 +520,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-
   background: #FAFCFB;
 }
 
-.qa-box-head, .processing-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.qa-box-head, .processing-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .qa-box-head h4, .processing-head h4 { margin: 0; color: var(--primary); }
 
 .qa-metrics-grid {
@@ -538,6 +538,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-
   font-size: 0.83rem;
 }
 .qa-chip span { display: block; color: var(--muted); font-size: 0.75rem; }
+.qa-chip strong { overflow-wrap: anywhere; }
 
 .stage-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 0.88rem; }
 .stage-list li {
@@ -946,6 +947,25 @@ textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-
 }
 
 @media (max-width: 720px) {
+  .content-container {
+    padding: 14px 12px 32px;
+  }
+  .top-header {
+    padding: 12px 14px;
+  }
+  .card {
+    padding: 16px 14px;
+  }
+  .qa-box-head,
+  .processing-head,
+  .mini-stat-line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .eval-bar-row {
+    grid-template-columns: 64px 1fr 48px;
+    gap: 6px;
+  }
   .bar-row {
     grid-template-columns: 1fr;
     gap: 4px;
