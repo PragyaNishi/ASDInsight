@@ -21,6 +21,14 @@ from pydantic import ValidationError
 from asdinsight import __version__
 from asdinsight.config import AppConfig, TrainingConfig
 from asdinsight.models.research_activity import ActivityInputValidationError
+from asdinsight.models.temporal_evaluation import (
+    TemporalEvaluationDashboardResponse,
+    load_temporal_evaluation_dashboard,
+)
+from asdinsight.models.final_validation_api import (
+    FinalValidationResponse,
+    load_final_validation_report,
+)
 from asdinsight.reporting.html import generate_screening_report_html
 from asdinsight.reporting.pdf import generate_screening_report_pdf
 from asdinsight.schemas import (
@@ -463,6 +471,27 @@ def create_app(
         svc = _get_service(request)
         _ = _require_user(request, svc)
         return svc.get_research_evaluation_report()
+
+    @application.get(
+        "/api/v1/research/temporal-evaluation",
+        response_model=TemporalEvaluationDashboardResponse,
+    )
+    async def research_temporal_evaluation(request: Request) -> TemporalEvaluationDashboardResponse:
+        svc = _get_service(request)
+        _ = _require_user(request, svc)
+        asd_status = "unavailable" if svc.model_bundle is None else "loaded"
+        return load_temporal_evaluation_dashboard(asd_diagnostic_model_status=asd_status)
+
+    @application.get(
+        "/api/v1/research/final-validation",
+        response_model=FinalValidationResponse,
+    )
+    async def research_final_validation(request: Request) -> FinalValidationResponse:
+        svc = _get_service(request)
+        _ = _require_user(request, svc)
+        asd_status = "unavailable" if svc.model_bundle is None else "loaded"
+        res = load_final_validation_report()
+        return res.model_copy(update={"asd_diagnostic_model_status": asd_status})
 
     @application.get(
         "/api/v1/research/activity/analyses",

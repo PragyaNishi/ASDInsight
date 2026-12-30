@@ -1,0 +1,147 @@
+{
+  "program": "ASDInsight Autonomous Sequential Backend & ML Completion Program",
+  "repository": "C:\\Users\\nishi\\ASDInsight",
+  "git_head_at_start": "ce66aff77e48008ba88981d9f9ff87b23011bc7b",
+  "completed_at": "2026-12-31",
+  "protected_v1_sha256": "855C67CF5DC2457FD3D8CACECBFA8DD068798A9CAA47458F933B2143F782F4B5",
+  "protected_v1_match": true,
+  "task4_checksums": "45/45",
+  "health_contract": {
+    "model_loaded": false,
+    "model_version": null,
+    "ephemeral_only": true
+  },
+  "output_dir": "artifacts/models/research_mmasd_backend_completion_v1",
+  "stages": {
+    "13A": {
+      "status": "PASS",
+      "objective": "Decouple ordinary tests from git-ignored local Task 4 artifacts and fix CI env override bug.",
+      "files_changed": ["tests/test_temporal_evaluation.py", ".github/workflows/ci.yml"],
+      "test_results": {
+        "local_focused": "4/4 passed",
+        "fresh_clone_simulation": "187 passed, 1 skipped (real local Task 4 integration test), 0 failed",
+        "remote_github_actions": "NOT RUN (no push performed)"
+      },
+      "limitations": ["Remote GitHub Actions execution not yet triggered."],
+      "next_stage": "13B"
+    },
+    "13B": {
+      "status": "PASS",
+      "objective": "Record non-destructive local baseline snapshot, hashes, dependency versions, dataset manifests, and metrics.",
+      "files_changed": [],
+      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/baseline_snapshot.json"],
+      "test_results": {"v1_sha256_match": true, "task4_checksums": "45/45"},
+      "next_stage": "14A"
+    },
+    "14A": {
+      "status": "PASS_WITH_LIMITATIONS",
+      "objective": "Controlled overfitting reduction experiments using nested participant-grouped CV on MMASD ROMP2D (215 summary features).",
+      "files_changed": ["src/asdinsight/models/backend_completion_experiments.py"],
+      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"],
+      "key_results": {
+        "svm_rbf_baseline_ref": {"macro_f1": 0.7824, "balanced_accuracy": 0.7754, "gap": 0.2021},
+        "svm_rbf_reg_nested": {"macro_f1": 0.7753, "balanced_accuracy": 0.7761, "gap": 0.1711},
+        "svm_rbf_pca92_nested": {"macro_f1": 0.7648, "balanced_accuracy": 0.7750, "gap": 0.1466},
+        "logreg_pca90_nested": {"macro_f1": 0.7091, "balanced_accuracy": 0.7443, "gap": 0.1150},
+        "hgb_reg_nested": {"macro_f1": 0.7525, "balanced_accuracy": 0.7438, "gap": 0.2475}
+      },
+      "limitations": ["Pure regularization reduced gaps at a small Macro-F1 cost (classic bias-variance tradeoff on N=32 participants)."],
+      "next_stage": "14B"
+    },
+    "14B": {
+      "status": "PASS_WITH_LIMITATIONS",
+      "objective": "Class imbalance & sing_and_clap_sac weak-class experiments with 28 genuine bilateral coordination/rhythm features.",
+      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"],
+      "key_results": {
+        "svm_reg_ext243_bal": {"macro_f1": 0.8119, "balanced_accuracy": 0.8036, "gap": 0.1723, "sac_f1": 0.5858, "sac_as_dr": 34, "dr_as_sac": 54},
+        "svm_reg_ext243_os_sac": {"macro_f1": 0.8127, "balanced_accuracy": 0.8077, "gap": 0.1670, "sac_f1": 0.5714},
+        "logreg_l2_ext243": {"macro_f1": 0.7866, "balanced_accuracy": 0.8040, "gap": 0.1572, "sac_f1": 0.5625},
+        "classes_improved_svm_ext243_vs_base": "9/11 improved; 2 tiny dips (frog_pose_fg -0.0095, squat_sq -0.0092)"
+      },
+      "limitations": ["sing_and_clap_sac improved +0.0595 to 0.5858 F1, still below the aspirational 0.65 target."],
+      "next_stage": "14C"
+    },
+    "14C": {
+      "status": "PASS_WITH_LIMITATIONS",
+      "objective": "Participant-grouped inner-OOF probability calibration (temperature, Platt sigmoid, isotonic) & selective abstention.",
+      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"],
+      "key_results": {
+        "rf_reg_ext243_raw": {"brier": 0.3476, "ece_10bin": 0.1813},
+        "rf_reg_ext243_temp_scaled": {"brier": 0.3041, "nll": 0.7305, "ece_10bin": 0.0622, "temps": [0.5969, 0.6618, 0.7075]},
+        "logreg_l2_ext243_raw": {"brier": 0.3238, "ece_10bin": 0.0554},
+        "svm_reg_ext243_bal_temp": {"brier": 0.3588, "nll": 0.9090, "ece_10bin": 0.1713}
+      },
+      "limitations": ["SVM decision-score softmax remains poorly calibrated (ECE 0.1713); isotonic/Platt OvR overfit on N=32."],
+      "next_stage": "14D"
+    },
+    "14D": {
+      "status": "PASS_WITH_LIMITATIONS",
+      "objective": "Repeated grouped evaluation (5 seeds), participant-cluster bootstrap 95% CIs, leakage audit, and candidate selection.",
+      "artifacts": [
+        "artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json",
+        "artifacts/models/research_mmasd_backend_completion_v1/candidate_svm_reg_ext243_romp2d_ONLY.joblib"
+      ],
+      "key_results": {
+        "leakage_audit": {"subject_overlap_count": 0, "session_overlap_count": 0, "duplicate_clip_id_overlap": 0, "splits_checked": 15, "exact_duplicate_summary_rows": 0},
+        "svm_reg_ext243_bal_95ci": [0.7516, 0.8535],
+        "svm_rbf_baseline_95ci": [0.7134, 0.8309],
+        "candidate_sha256": "e8a202c6d123bf7fe4033229200990d0359fd28507199f4e0ba11be4c790efb7"
+      },
+      "limitations": [
+        "StratifiedGroupKFold(n_splits=3) without shuffle=True produces identical greedy fold partitions across permutations; repeated-split std=0.0000 does NOT measure split variance.",
+        "Cohort (N=32) was previously used for exploratory development; independent external validation is BLOCKED."
+      ],
+      "next_stage": "15A"
+    },
+    "15A": {
+      "status": "BLOCKED",
+      "objective": "Verify MediaPipe Pose 33 infrastructure & authorized data feasibility.",
+      "test_results": {"test_mediapipe_activity_dataset": "7/7 passed", "local_raw_videos": 0},
+      "limitations": ["0 authorized real-person MediaPipe RGB videos exist locally; all Task 7 ethics decisions (D-01–D-10) remain PENDING."],
+      "next_stage": "15B"
+    },
+    "15B": {
+      "status": "BLOCKED",
+      "objective": "Compatible MediaPipe-native model training & live integration.",
+      "limitations": ["Skipped per stopping rules because Stage 15A confirmed zero authorized MediaPipe-native training data. Existing non-predictive video workflow and server-side video_upload guard remain intact."],
+      "next_stage": "16"
+    },
+    "16": {
+      "status": "PASS",
+      "objective": "Final backend verification: full pytest, JS syntax, pip check, v1 SHA-256, Task 4 checksums, health contract, consolidated report.",
+      "files_changed": ["docs/research/asdinsight_backend_completion_report.md", "docs/research/backend_completion_progress.json"],
+      "test_results": {
+        "pytest_local": "188/188 passed",
+        "node_check": "exit 0",
+        "pip_check": "No broken requirements found.",
+        "v1_sha256_match": true,
+        "task4_checksums": "45/45",
+        "health_endpoint": "HTTP 200, model_loaded=false, model_version=null, ephemeral_only=true"
+      },
+      "next_stage": "17"
+    },
+    "17": {
+      "status": "PASS_WITH_LIMITATIONS",
+      "objective": "Final ML stability & candidate validation across 5 genuinely distinct 3-fold StratifiedGroupKFold partitions (seeds 11, 29, 47, 73, 101).",
+      "files_changed": [
+        "src/asdinsight/models/task17_final_validation.py",
+        "src/asdinsight/models/final_validation_api.py",
+        "src/asdinsight/web/app.py",
+        "tests/test_final_validation.py",
+        "docs/research/task17_final_ml_validation_report.md"
+      ],
+      "artifacts": ["artifacts/models/research_mmasd_final_validation_v1/"],
+      "key_results": {
+        "mean_jaccard_distance": 0.6932,
+        "best_classification_candidate": "svm_reg_ext243_os_sac (Macro-F1 0.7883±0.0103, Bal 0.7857, Gap 0.1816, delta F1 +0.0264 CI [+0.0137, +0.0376], P>0=1.000)",
+        "best_calibrated_candidate": "rf_reg_ext243 + Temperature (median T=0.6387, Brier 0.3076, NLL 0.7485, ECE 0.0419, selective acc +5.83% at 85.7% cov)",
+        "honest_weak_class_finding": "sing_and_clap_sac did NOT consistently beat baseline across 5 distinct partitions (0.5442 vs 0.5770, CI [-0.1109, +0.0417])"
+      },
+      "limitations": [
+        "Reused 32-participant MMASD cohort; NOT independent external validation.",
+        "Live MediaPipe training & ASD-vs-TD diagnosis remain BLOCKED on authorized data/approvals."
+      ],
+      "next_stage": null
+    }
+  }
+}
