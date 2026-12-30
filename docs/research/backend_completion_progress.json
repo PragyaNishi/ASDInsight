@@ -141,6 +141,29 @@
         "Reused 32-participant MMASD cohort; NOT independent external validation.",
         "Live MediaPipe training & ASD-vs-TD diagnosis remain BLOCKED on authorized data/approvals."
       ],
+      "next_stage": "18"
+    },
+    "18": {
+      "status": "PASS_WITH_LIMITATIONS",
+      "objective": "Final bounded offline optimization: overfitting reduction & drumming-to-sing-and-clap false-positive reduction across 8 distinct grouped partitions.",
+      "files_changed": [
+        "src/asdinsight/models/task18_targeted_optimization.py",
+        "tests/test_task18_optimization.py",
+        "docs/research/task18_targeted_optimization_report.md"
+      ],
+      "artifacts": ["artifacts/models/research_mmasd_targeted_optimization_v1/"],
+      "key_results": {
+        "winner": "targeted_sac_disc_svm (255 feats + sqrt tempered class weights p=0.5)",
+        "ctrl5_macro_f1": "0.7957±0.0076 (delta vs T17 os_sac +0.0080 CI [+0.0001, +0.0157] P>0=0.976; delta vs T4 +0.0344 P>0=1.000)",
+        "sens3_macro_f1": "0.7990±0.0139 (d->s 32.7 vs T17 69.7)",
+        "all8_dr_to_sac_fp": "35.1 vs T17 os_sac 68.5 (-48.7%)",
+        "sac_precision_ctrl5": "0.6067 vs T17 0.4982 (+0.1085); recall 0.5044; F1 0.5502",
+        "gap_ctrl5": "0.1808±0.0088 (combined pruned 153 dims: 0.1784 CTRL-5 / 0.1654 SENS-3)"
+      },
+      "limitations": [
+        "Aspirational gap (0.10-0.15) and sac F1 (>=0.65) remain unmet on N=32 2D skeletons without hand-shape/audio cues.",
+        "No independent external cohort; live MediaPipe & ASD-vs-TD diagnosis remain BLOCKED."
+      ],
       "next_stage": null
     }
   }
