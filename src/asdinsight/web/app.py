@@ -29,6 +29,15 @@ from asdinsight.models.final_validation_api import (
     FinalValidationResponse,
     load_final_validation_report,
 )
+from asdinsight.models.research_inference import (
+    OfflineResearchPredictionRequest,
+    OfflineResearchPredictionResponse,
+    OfflineSampleListResponse,
+    ResearchModelError,
+    ResearchModelsRegistryResponse,
+    ResearchModelUnavailableError,
+    OfflineResearchService,
+)
 from asdinsight.reporting.html import generate_screening_report_html
 from asdinsight.reporting.pdf import generate_screening_report_pdf
 from asdinsight.schemas import (
@@ -76,6 +85,7 @@ _ANALYSIS_AUTH_PATHS = frozenset(
         "/api/v1/analyze/skeleton",
         "/api/v1/reports/pdf",
         "/api/v1/research/activity/predict",
+        "/api/v1/research/offline/predict",
     }
 )
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -492,6 +502,60 @@ def create_app(
         asd_status = "unavailable" if svc.model_bundle is None else "loaded"
         res = load_final_validation_report()
         return res.model_copy(update={"asd_diagnostic_model_status": asd_status})
+
+    # ---------------- Workflow A: Offline ROMP2D Research Inference (Non-Diagnostic) ----------------
+
+    offline_service = OfflineResearchService()
+    application.state.offline_research_service = offline_service
+
+    @application.get(
+        "/api/v1/research/models",
+        response_model=ResearchModelsRegistryResponse,
+    )
+    async def research_models_registry(request: Request) -> ResearchModelsRegistryResponse:
+        svc = _get_service(request)
+        _ = _require_user(request, svc)
+        asd_status = "unavailable" if svc.model_bundle is None else "loaded"
+        off_svc: OfflineResearchService = request.app.state.offline_research_service
+        return off_svc.list_models(asd_diagnostic_model_status=asd_status)
+
+    @application.get(
+        "/api/v1/research/offline/samples",
+        response_model=OfflineSampleListResponse,
+    )
+    async def research_offline_samples(
+        request: Request,
+        per_class: int = 2,
+    ) -> OfflineSampleListResponse:
+        svc = _get_service(request)
+        _ = _require_user(request, svc)
+        off_svc: OfflineResearchService = request.app.state.offline_research_service
+        return off_svc.list_offline_samples(per_class=per_class)
+
+    @application.post(
+        "/api/v1/research/offline/predict",
+        response_model=OfflineResearchPredictionResponse,
+    )
+    async def research_offline_predict(
+        request: Request,
+        payload: OfflineResearchPredictionRequest,
+    ) -> OfflineResearchPredictionResponse:
+        svc = _get_service(request)
+        user = _require_user(request, svc)
+        analysis_input_type: str | None = None
+        if payload.analysis_id is not None:
+            saved = _fetch_authorized_report(request, svc, payload.analysis_id)
+            analysis_input_type = saved.input_type
+            _ = user
+        off_svc: OfflineResearchService = request.app.state.offline_research_service
+        try:
+            return off_svc.predict(payload, analysis_input_type=analysis_input_type)
+        except ResearchModelError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
+        except ResearchModelUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @application.get(
         "/api/v1/research/activity/analyses",

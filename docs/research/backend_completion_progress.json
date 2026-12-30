@@ -316,7 +316,35 @@
         "Phases 2-6 real-data ingestion, paired cross-domain evaluation, MediaPipe-native training, and calibration are BLOCKED pending explicit license/DUA confirmation and user authorization to inspect Sample_Data/3D-Skeleton-Data.zip (6.14 MB).",
         "Server-side HTTP 422 compatibility guard and model_loaded=false preserved."
       ],
-      "next_stage": null
+      "next_stage": "21"
+    },
+    "21": {
+      "status": "BACKEND_COMPLETE_LIVE_MEDIAPIPE_BLOCKED",
+      "objective": "Final backend completion: checksum-verified offline ROMP2D research-model registry, genuine cached inference service, opaque sample browser, authenticated CSRF-protected API routes, end-to-end tests, and Task 22 frontend contract.",
+      "files_changed": [
+        "src/asdinsight/models/research_inference.py",
+        "src/asdinsight/web/app.py",
+        "tests/test_research_inference.py",
+        "docs/research/task22_frontend_integration_contract.md"
+      ],
+      "artifacts": [],
+      "key_results": {
+        "workflow_a_offline_romp2d": "READY (5 verified checksum artifacts: Task 18 SVM-255, Task 17 RF-243 TempScale T=0.6387, Task 17 SVM-243, Stage 14D SVM-243, legacy v1)",
+        "workflow_b_live_mediapipe_classification": "UNAVAILABLE (HTTP 422 compatibility guard and model_loaded=false preserved)",
+        "endpoints_added": [
+          "GET /api/v1/research/models",
+          "GET /api/v1/research/offline/samples",
+          "POST /api/v1/research/offline/predict"
+        ],
+        "genuine_inference_smoke": "Verified Task 18 SVM-255 (uncalibrated margin) and Task 17 RF-243 (calibrated T=0.6387 w/ abstention) on opaque local ROMP2D samples (full-cohort training samples — functional check only, not held-out accuracy)",
+        "tests": "206/206 passed (5/5 new end-to-end & synthetic/real tests in test_research_inference.py)"
+      },
+      "limitations": [
+        "Live MediaPipe video classification remains UNAVAILABLE pending authorized target-domain data (Enhanced-MMASD license/schema check & D-01-D-10 adult-volunteer pilot).",
+        "GitHub Actions runs for Tasks 17-20 remain queued on GitHub (not yet completed).",
+        "Sample smoke outputs come from full-cohort-fitted models and must NOT be cited as held-out evaluation accuracy."
+      ],
+      "next_stage": "22_frontend_integration"
     }
   }
 }
