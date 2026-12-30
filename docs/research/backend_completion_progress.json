@@ -164,6 +164,29 @@
         "Aspirational gap (0.10-0.15) and sac F1 (>=0.65) remain unmet on N=32 2D skeletons without hand-shape/audio cues.",
         "No independent external cohort; live MediaPipe & ASD-vs-TD diagnosis remain BLOCKED."
       ],
+      "next_stage": "19"
+    },
+    "19": {
+      "status": "FEASIBILITY_COMPLETE_BLOCKED_ON_DATA",
+      "objective": "MediaPipe-compatible dataset acquisition investigation (Approach A), cross-domain common 12-joint feature module & ROMP2D retention benchmark (Approach B), and adult-volunteer pilot readiness review (Approach C).",
+      "files_changed": [
+        "src/asdinsight/features/common_pose_features.py",
+        "tests/test_common_pose_features.py",
+        "src/asdinsight/models/task19_common_feature_benchmark.py",
+        "docs/research/task19_mediapipe_compatibility_feasibility_report.md"
+      ],
+      "artifacts": ["artifacts/models/research_mmasd_task19_common_v1/"],
+      "key_results": {
+        "top_dataset_discovery": "MMASD+ (pavanravva/Enhanced-MMASD, arXiv:2408.15077) — same lab, 11 classes, MediaPipe 3D-Skeleton CSVs + child/therapist filtering (no raw RGB; root LICENSE/schema verification & authorization pending)",
+        "alternative_public_datasets": "None cover all 11 classes cleanly; NTU-120 covers 1-2/11 exact; Kinetics/UCF101/Penn/Toyota/H3.6M insufficient or restricted",
+        "common102_vs_full255_ctrl5": "Macro-F1 0.7943±0.0106 vs 0.7957±0.0076 (delta -0.0014, CI [-0.0175, +0.0197], P>0=0.458); Bal Acc 0.7848 vs 0.7812; Gap 0.1585 vs 0.1808 (-0.0223); d->s 33.2 vs 36.6; mean_unavail=0.00",
+        "synthetic_parity_tests": "5/5 passed (software/mathematical parity only)"
+      },
+      "limitations": [
+        "Zero authorized real-person RGB videos locally; MediaPipe target-domain validation remains BLOCKED.",
+        "COMMON-102 benchmark is source-domain (MMASD ROMP2D) only — does NOT prove real-world MediaPipe generalization.",
+        "Decisions D-01 through D-10 remain PENDING; server-side HTTP 422 guard and model_loaded=false preserved."
+      ],
       "next_stage": null
     }
   }
