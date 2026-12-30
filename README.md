@@ -1,221 +1,237 @@
 # ASDInsight
 
-**AI-Based Early Behavioural Indicator Analysis from Video (Non-Diagnostic Research Prototype)**Version: `0.4.0` | Python: `>=3.10,<3.11` (verified on Python `3.10.7`)
+**Exploratory Video-Based Behavioural Indicator & Motor Activity Research Prototype**
 
-> **Important Non-Diagnostic Disclaimer:** ASDInsight is a research prototype for quantitative behavioural-indicator extraction and experimental motor activity recognition. It is **not** a medical device, **not** clinically validated, **not** production-ready, and does **not** diagnose or screen for Autism Spectrum Disorder (ASD). No local dataset contains verified binary ASD-versus-typically-developing (TD) labels, and no ASD-vs-TD diagnostic classifier is loaded in the web application (`model_loaded: false`, `model_version: null`).
+Version: `0.4.0` (proposed release baseline tag: `v0.5.0-demo`) · Python: `>=3.10,<3.11` (verified on `3.10.7`) · Tests: **`185/185` passed locally**
+
+> **Important Non-Diagnostic Disclaimer:** ASDInsight is an exploratory academic research prototype for quantitative behavioural-indicator extraction and offline motor activity recognition. It is **not** a medical device, **not** clinically validated, **not** production-ready, and does **not** diagnose, screen for, or assess Autism Spectrum Disorder (ASD). No local dataset contains verified binary ASD-versus-typically-developing (TD) control labels, and the diagnostic endpoint intentionally reports `model_loaded: false` and `model_version: null` (`GET /api/v1/health`).
 
 ---
 
-## Project Purpose, Scope & Current Status
+## Project Motivation & Objectives
 
-ASDInsight keeps four concerns strictly separated:
+Automated analysis of short movement videos presents major scientific and ethical challenges:
+- **Privacy & missing control labels:** Public autism-related datasets rarely include matched ASD-vs-TD diagnostic controls, and raw videos (e.g., MMASD/MMASD+) are withheld upstream to protect child privacy.
+- **Tracker domain mismatch:** Derived offline skeleton datasets (`ROMP2D` / `SMPL-24`) differ fundamentally from live webcam/video trackers (`MediaPipe Pose 33`).
+- **Identity leakage & small-cohort overfitting:** Multiple clips per participant inflate random-split metrics and cause high-capacity models to memorize body size or background cues.
 
-1. **Live User Video / Skeleton Analysis** — ephemeral container validation, single-pass OpenCV streaming QA, MediaPipe landmark extraction, and quantitative behavioural indicator computation (zero raw video retention).
-2. **ASD Diagnostic Prediction** — **unavailable / intentionally disabled** (`model_loaded: false`, `model_version: null` on `/api/v1/health`).
-3. **Experimental Motor Activity Recognition (`Research Demo`)** — isolated, explicitly non-diagnostic workflow loading ONLY the approved `MMASD` 11-class `romp_2d` research artifact (`SHA-256` + `non_diagnostic: true` + schema checked).
-4. **Research Evaluation (`Research Evaluation`)** — read-only dashboard displaying verified offline metrics, 3-baseline comparison, 5-fold validation scores, genuine 11×11 out-of-fold confusion matrices, and mathematically derived per-class metrics from `evaluation_results.json`.
+**ASDInsight's objectives are to:**
+1. Provide a privacy-first, zero-retention video QA and interpretable behavioural-indicator extraction prototype.
+2. Benchmark non-diagnostic 11-class motor activity recognition strictly offline using leak-free participant-grouped cross-validation.
+3. Enforce strict separation between offline `ROMP2D` models and live `MediaPipe` video uploads (including **server-side fail-closed rejection**).
+4. Prepare hardened `MediaPipe Pose 33` infrastructure and ethics documentation for a future consented adult-volunteer pilot.
 
-| Area | Status | Notes |
-|---|---|---|
-| FastAPI backend & multi-page web UI | Implemented | Ephemeral video upload, scrypt auth, CSRF, rate limiting, SQLite report history, escaped PDF/HTML/JSON exports |
-| Video streaming & QA (`video/`) | Implemented (synthetic-verified) | Single-`VideoCapture` streaming, O(1) brightness/blur accumulation, container magic-byte validation |
-| MediaPipe landmark extraction (`landmarks/`) | Implemented (**real-person pending**) | FaceMesh+Iris, Pose, Hands; cross-dataset `shoulder_width` normalization; see [mediapipe_validation_protocol.md](docs/mediapipe_validation_protocol.md) |
-| Behavioural indicators (`features/`) | Implemented (unit-tested) | Core vs. optional/periodicity/conditional missingness gating; honest `lateral_head_shift_*` vs. yaw separation; corrected y-down wrist elevation |
-| Participant-grouped ML & SHAP (`models/`) | Implemented | Leak-free `ParticipantGroupedCalibratedClassifier`, `average_precision`, regression metrics, SHA-256 artifact governance, calibrated SHAP, handcrafted temporal-summary proxies |
-| Experiment A: `mmasd_activity` | **Evaluated & integrated (non-diagnostic)** | 11-class motor activity recognition on local `MMASD` `romp_2d` (110 balanced clips, 31 participants, 5-fold `StratifiedGroupKFold`) |
-| Research Demo & Research Evaluation UI | Implemented | Isolated pages with eligibility checks, 27-feature inspector, overfitting callout, 11×11 CM heatmap, derived per-class metrics |
-| Experiment B: `dream_ados_exploratory` | **Feasibility audited (deferred)** | 61 users / 3,121 sessions, ADOS-G mixed Module 1 (`n=55`) & Module 2 (`n=6`); training deferred pending module harmonization |
-| Experiment C: `ChildPlay_Gaze`, `SSBD` | **Documented (metadata only)** | See [benchmark_tasks.md](docs/benchmark_tasks.md); no local RGB video files |
-| `MMDB_RTN` | **Not present locally** | Empty directory (`0` files); requires external authorization |
-| ASD-vs-TD diagnostic classifier | **Unavailable / intentionally refused** | Local datasets lack verified ASD vs. TD control labels |
+---
+
+## Current Research Scope (Strict Separation)
+
+| Component | Modality & Scope | Current Status |
+| --- | --- | --- |
+| **Live Web App (`v0.4.0`)** | Ephemeral video upload / QA, MediaPipe Holistic indicators, PDF/HTML/JSON reports | Implemented & **live Chrome 159 QA verified** (`Task 12A`) |
+| **ASD Diagnostic Screening** | Binary ASD-vs-TD classification | **Unavailable / intentionally disabled** (`model_loaded: false`, `model_version: null`) |
+| **Offline `v1` Baseline (`Research Demo/Eval`)** | `MMASD ROMP2D` (`110` clips, `31` participants, `11` classes, `27` features) | Preserved (`SHA-256` intact); **live `video_upload` blocked server-side** (`HTTP 422`) |
+| **Offline `v2` / `v3` Studies** | `MMASD ROMP2D` (`1,416` / `1,637` clips, isolated Stage 6.1B/6.1C) | Preserved locally offline (`PASS WITH CAVEATS`) |
+| **Task 3/4 Temporal Benchmark (`Model Benchmark`)** | `MMASD ROMP2D` (`1,693` clips, `32` participants, `6` models, `3-fold` CV) | Read-only dashboard (`45/45` local checksums intact); **not live MediaPipe** |
+| **Tasks 5A–5E MediaPipe Pipeline** | `MediaPipe Pose 33` (`15`-joint subset, `(64, 83)` sequences) | Code-hardened & synthetic-tested (`7/7`); **`0` real-person videos extracted** |
+| **Tasks 6–7 Adult Pilot Governance** | Ethics pathway, protocol, and `D-01–D-10` decision register | Documentation complete; **all decisions `PENDING` institutional approval** |
+
+---
+
+## Key Implemented Features
+
+- **Privacy-First Authentication & Security:** Local email/password registration & login (`scrypt` salted hashes, SHA-256 hashed session tokens in `HttpOnly; SameSite=Lax` cookies), double-submit CSRF protection, sliding-window auth rate limiting (`10` attempts / `60 s`), owner-scoped report isolation, and isolated local demo mode.
+- **Zero-Retention Video Pipeline:** Magic-byte container verification (`.mp4`, `.mov`, `.avi`, `.webm`, `150 MB` cap), single-`VideoCapture` streaming decoding (`15 FPS` target, `O(1)` brightness/blur QA), per-check `PASS`/`WARN`/`FAIL` breakdown tables with remediation hints, real XHR upload progress bar, Cancel/Retry/Replace recovery, and `finally:`-guarded temp deletion.
+- **Server-Side Domain Compatibility Guard:** `validate_research_activity_domain_compatibility()` in `research_activity.py` and `service.py` enforces **fail-closed rejection** (`HTTP 422`) for live MediaPipe `video_upload` analyses and missing/ambiguous provenance when querying the `MMASD ROMP2D` `v1` research model — even if requests bypass the frontend UI. Cross-user isolation runs first (`HTTP 403`).
+- **Reporting & History:** Server-verified, XML/HTML-escaped PDF, standalone HTML, and JSON exports (`X-Report-Provenance: server_verified`), plus searchable/filterable `Previous Reports` with loading, empty, no-match (`Clear Filters`), and error-retry states.
+- **Research Dashboards:**
+  - `Research & Datasets`: Live local availability across 5 datasets (`0` raw RGB videos).
+  - `Research Demo` & `Research Evaluation` (`v1`): Overfitting callout (`0.9956` vs `0.5122`, gap `0.4834`), 27-feature inspector, ROMP2D-vs-MediaPipe warning, uncalibrated probability labels, `11×11` confusion matrices.
+  - `Model Benchmark (Task 4)`: 6-model comparison, metric-leader cards, bar chart, `11×6` per-class F1 heatmap, `sing_and_clap_sac ↔ drumming_dr` callout, interactive `11×11` confusion matrices, and **anonymized participant-level accuracy distribution (`N=32`, zero raw IDs)**.
+
+---
+
+## Application Screenshots (Genuine Live Chrome 159 QA — Task 12A)
+
+Captured on `2026-12-30` in isolated headless `Chrome/159.0.8154.59` against `http://127.0.0.1:8000` using non-person synthetic test data (`0` console errors, `0` uncaught JS exceptions).
+
+| Sign In Gate (`1440×900`) | Authenticated Dashboard (`1440×900`) |
+| :---: | :---: |
+| ![Sign In Gate](docs/presentation/screenshots/01_auth_gate_desktop.png) | ![Dashboard](docs/presentation/screenshots/02_dashboard_desktop.png) |
+
+| Task 4 Per-Class F1 Heatmap (`1440×900`) | Task 4 Confusion Matrix & Anonymized `N=32` Spread |
+| :---: | :---: |
+| ![Task 4 Per-Class Heatmap](docs/presentation/screenshots/09_task4_heatmap_desktop.png) | ![Task 4 Confusion Matrix and Participant Distribution](docs/presentation/screenshots/10_task4_cm_and_participants_desktop.png) |
+
+| Mobile Responsive Layout (`390×844`) | Mobile Navigation Drawer Open (`390×844`) |
+| :---: | :---: |
+| ![Mobile Benchmark](docs/presentation/screenshots/07_model_benchmark_mobile_390.png) | ![Mobile Drawer Open](docs/presentation/screenshots/08_mobile_menu_open_390.png) |
+
+*(Additional captures in `docs/presentation/screenshots/`: `03_video_qa_desktop.png`, `04_results_desktop.png`, `05_research_demo_desktop.png`, `06_model_benchmark_task4_desktop.png`.)*
+
+---
+
+## Technical Stack
+
+- **Backend:** Python `3.10.7`, `FastAPI 0.162.5`, `Uvicorn 0.54.0`, `pydantic 2.14.4`, `pydantic-settings 2.15.0`, `pyyaml 6.0.3`, local `SQLite`
+- **Frontend:** Vanilla HTML5 / CSS3 / ES6 JavaScript SPA (responsive breakpoints `920px`, `900px`, `720px`, ARIA states, `:focus-visible` keyboard focus rings)
+- **Vision & Signals:** `opencv-contrib-python 4.11.0.86`, `mediapipe 0.10.21` (FaceMesh+Iris, Pose, Hands)
+- **ML & Explainability:** `numpy 1.26.4`, `pandas 2.3.3`, `scipy 1.15.3`, `scikit-learn 1.7.2`, `joblib 1.5.3`, `shap 0.49.1`, custom NumPy exact-backprop `GRU` and dilated `Temporal CNN`
+- **Reporting & Visuals:** `reportlab 4.5.1`, `html.escape()`, `matplotlib 3.10.8`
+- **QA & Tooling:** `pytest 9.2.0`, `httpx 0.28.1`, Node.js (`node --check` syntax verification), SHA-256 manifests
 
 ---
 
 ## System Architecture
 
 ```text
-ASDInsight/
-├── artifacts/models/research_mmasd_activity_romp2d_110/
-│   ├── manifest.json                         # SHA-256, task_name, schema & non_diagnostic=true governance metadata
-│   ├── evaluation_results.json               # Verified offline 3-baseline CV/OOF metrics & 11x11 confusion matrices
-│   └── research_model.joblib                 # Approved non-diagnostic sklearn Pipeline (SimpleImputer -> RandomForest)
-├── configs/
-│   ├── default.yaml                          # Runtime, security, video, QA, landmark, feature & inference config
-│   ├── training.yaml                         # Offline CV, calibration, augmentation & selection config
-│   └── experiments/
-│       ├── mmasd_activity.yaml               # Experiment A: MMASD activity recognition
-│       └── dream_ados_exploratory.yaml       # Experiment B: DREAM ADOS feasibility audit
-├── docs/
-│   ├── mediapipe_validation_protocol.md      # Authorized adult-volunteer technical test protocol
-│   └── benchmark_tasks.md                    # Experiment C: ChildPlay_Gaze & SSBD scopes
-├── src/asdinsight/
-│   ├── __init__.py                           # Package version (0.4.0)
-│   ├── config.py                             # Pydantic-validated YAML + env configuration
-│   ├── schemas.py                            # Strict typed data contracts across all stages
-│   ├── train.py                              # Offline reproducible research CLI (`python -m asdinsight.train`)
-│   ├── video/                                # Container validation, single-pass streaming, O(1) QA
-│   ├── landmarks/                            # MediaPipe backend, harmonization, cross-dataset normalization
-│   ├── features/                             # Gaze/head, repetitive motion, gestures, conditional RTN, exploratory affect
-│   ├── data/                                 # Dataset adapters, recursive inventory, registry, participant splits, E1/E2 checks
-│   ├── models/
-│   │   ├── research_activity.py              # Isolated SHA-256-pinned MMASD activity loader, predictor & eval reader
-│   │   └── ...                               # Baselines, grouped calibration, augmentation, metrics, handcrafted proxies, SHAP
-│   ├── reporting/                            # XML-escaped ReportLab PDF & standalone HTML report generators
-│   └── web/                                  # FastAPI app, lazy ASGI entry, scrypt/SQLite store, rate limiter, CSRF, static UI
-├── tests/                                    # 133 automated unit, integration, security & regression tests
-├── .env.example                              # Safe example environment overrides (no secrets)
-└── pyproject.toml                            # Pinned Python 3.10 dependencies and pytest settings
+APPLICATION LANE (v0.4.0 Local Web Prototype · model_loaded=false)
+  Web SPA (HTML/CSS/JS) ──► FastAPI (scrypt Auth, CSRF, Rate Limit, SQLite)
+                        ──► Ephemeral Video QA (Magic Bytes + Streaming OpenCV)
+                        ──► MediaPipe Landmarks & Behavioural Indicators (v1.0.0)
+                        ──► Escaped PDF / HTML / JSON Reports  (finally: deletes raw media)
+                        ──► Server-Side Domain Guard (blocks video_upload on ROMP2D v1)
+
+ISOLATED OFFLINE RESEARCH LANE (Read-Only JSON · Never Live MediaPipe Predictions)
+  ├── v1 Baseline (110 clips, 31 subj, SHA-256 pinned, tracked in Git)
+  ├── v2 / v3 Isolated Studies (1,416 / 1,637 clips, local git-ignored)
+  ├── Task 3 / 4 Temporal Benchmark (1,693 clips, 32 subj, 6 models, local git-ignored)
+  └── Task 5A–5E MediaPipe Pose 33 Pipeline (15-joint, (64,83) seq, synthetic-tested)
 ```
 
 ---
 
-## Installation & Setup (Windows, Python 3.10.7)
+## Dataset Overview (Local Audit)
 
-> Use the `.venv` Python 3.10 interpreter explicitly if system `PATH` points to another Python version.
+Zero local datasets contain verified binary **ASD-versus-TD** labels or local **raw RGB video files**:
+
+| Dataset | Local Status | Parsed Scope | Raw Videos | ASD vs. TD Labels? | Key Limitation |
+| --- | --- | --- | :---: | :---: | --- |
+| **`MMASD`** | Present (skeleton) | `1,693` ROMP2D clips / `32` participants / `11` classes | `0` | **No** | Activity labels only; `drumming_dr = 32.2%`; native FPS unverified |
+| **`DREAM`** | Present (sessions) | `3,121` sessions / `61` users (ADOS-G M1 `n=55`, M2 `n=6`) | `0` | **No** | Therapy cohort only (no TD controls); omits hips; deferred |
+| **`ChildPlay_Gaze`** | Metadata only | `401` clip CSVs (YouTube ID proxies) | `0` | **No** | Gaze labels only; no local media |
+| **`SSBD`** | Metadata only | `133` XML intervals across `75` video-ID proxies | `0` | **No** | Behaviour tags only; no local media |
+| **`MMDB_RTN`** | Empty directory | `0` files present | `0` | **No** | Requires external authorization |
+
+---
+
+## Machine Learning Methodology & Task 4 Six-Model Comparison
+
+### Participant-Grouped Evaluation
+- **Split strategy:** `StratifiedGroupKFold(groups=subject_id)` assigns **all** clips from a participant to a single fold (`5-fold` on `v1`, `3-fold` on `Task 4`) to eliminate identity and background leakage.
+- **Training-fold-only fitting:** Scaling, imputation, hyperparameter selection (inner grouped CV), augmentation, and neural early stopping are fitted strictly inside outer training participants.
+- **Metric selection:** Pooled out-of-fold **Macro-F1** and **Balanced Accuracy** prevent `drumming_dr` (`545` clips, `32.2%`) from masking minority-class errors (`102–130` clips each).
+- **Calibration honesty:** `probabilities_calibrated: false` across all models; `SVC` runs with `probability=False`.
+
+### Task 4 Offline Temporal Benchmark (`MMASD ROMP2D` · `1,693` clips · `32` participants · `11` classes)
+
+> *Offline `ROMP2D (SMPL-24)` sequences only — **NOT** live MediaPipe predictions, **NOT** externally validated, and **NOT** ASD screening.*
+
+| Model | OOF Macro-F1 | Balanced Acc | Weighted F1 | Accuracy | Train Macro-F1 | Train–OOF Gap | Fold Std | `sac` F1 | Prob. Calibrated |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`svm_rbf`** | **`0.7821`** | **`0.7753`** | **`0.7991`** | `0.7974` | `0.9834` | `0.2013` | `0.0166` | **`0.5323`** | No (`False`) |
+| **`random_forest`** | `0.7773` | `0.7636` | `0.7976` | **`0.8009`** | `0.9922` | `0.2149` | `0.0168` | `0.5181` | No |
+| **`hist_gradient_boosting`** | `0.7567` | `0.7432` | `0.7832` | `0.7850` | `1.0000` | `0.2433` | **`0.0037`** | `0.4954` | No |
+| **`logistic_regression`** | `0.7442` | `0.7619` | `0.7509` | `0.7437` | `0.9371` | **`0.1929`** | `0.0176` | `0.4983` | No |
+| **`temporal_cnn`** | `0.7407` | `0.7503` | `0.7598` | `0.7590` | `0.9658` | `0.2251` | `0.0306` | `0.5041` | No |
+| **`gru_sequence`** | `0.7206` | `0.7282` | `0.7432` | `0.7383` | `0.9826` | `0.2620` | `0.0369` | `0.4345` | No |
+
+- **Preserved `v1` Baseline (`110` clips, `31` participants, `5-fold`):** `random_forest` OOF Macro-F1 `0.5122`, Balanced Acc `0.5182`, Training Macro-F1 `0.9956` (gap `0.4834`).
+- **Key weakness:** `sing_and_clap_sac` (`113` clips) is lowest across every model (`0.4345–0.5323` F1), confused heavily with seated rhythmic `drumming_dr` (`545` clips; `30–60` `sac→dr`, `30–96` `dr→sac`).
+- **Participant spread (`N=32`):** Individual accuracy ranges widely (`min 0.0000` on `gru_sequence` to `max 1.0000` on `random_forest`; mean `0.7230–0.7945`).
+
+---
+
+## Installation & Local Execution (Windows, PowerShell 5.1)
 
 ```powershell
-# 1. Create and activate the virtual environment
+# 1. Clone and create Python 3.10 virtual environment
+git clone https://github.com/PragyaNishi/ASDInsight.git
+cd ASDInsight
 py -3.10 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python --version  # Expected: Python 3.10.7
+python --version  # Tested on Python 3.10.7
 
 # 2. Install pinned dependencies
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
 
-# 3. Copy safe example env config (optional)
+# 3. Optional: copy safe example env overrides (no secrets)
 Copy-Item .env.example .env
-```
 
-### Start the Web Application
-
-```powershell
+# 4. Start the local server (recommended without --reload for demos)
 .\.venv\Scripts\uvicorn.exe asdinsight.web.app:app --host 127.0.0.1 --port 8000
 ```
 
-- Web UI: `http://127.0.0.1:8000/`
-- Health endpoint: `http://127.0.0.1:8000/api/v1/health`
-- API docs (OpenAPI): `http://127.0.0.1:8000/docs`
+- **Web UI:** `http://127.0.0.1:8000/` → click **Continue in Local Demo Mode** or create a local account.
+- **Health Endpoint:** `http://127.0.0.1:8000/api/v1/health` → confirms `model_loaded: false`, `model_version: null`, `ephemeral_only: true`.
+- **Zero-camera test:** Inside **Video Analysis**, expand *Advanced Research Mode: Analyze Pre-Extracted Skeleton Sequence JSON* → **Load Synthetic Verification Sequence** → **Analyze Skeleton JSON**.
 
-### Run Automated Tests & Checks
+*(Fresh clean-clone installation has **not** been separately executed during Task 13; steps match `pyproject.toml` and `.github/workflows/ci.yml`.)*
+
+---
+
+## Automated Testing & Artifact Requirements
 
 ```powershell
-# Full Python test suite (133 tests)
-.\.venv\Scripts\python.exe -m pytest -q
+# Complete Python test suite (185/185 passing in this local workspace)
+.\.venv\Scripts\python.exe -m pytest -q --tb=short
 
 # JavaScript syntax check
-node --check src/asdinsight/web/static/app.js
+node --check src\asdinsight\web\static\app.js
 
 # Dependency consistency check
 .\.venv\Scripts\python.exe -m pip check
 ```
 
----
-
-## Environment Variables & Security Considerations
-
-All settings in `configs/default.yaml` can be overridden via `ASDINSIGHT_<SECTION>__<KEY>` environment variables (see [.env.example](.env.example)):
-
-- **Persistent SQLite state:** `data/state/asdinsight_state.sqlite3` (outside `tmp/`, git-ignored). `purge_expired_temp_files()` explicitly protects `asdinsight_state.sqlite3`, sidecars, and any `.sqlite3`/`.sqlite`/`.db` files in `temp_dir`.
-- **Lazy ASGI import:** Importing `asdinsight.web.app` does **not** initialize SQLite until traffic or `create_app()` runs.
-- **Authentication & session hardening:**
-  - Salted `scrypt` password hashing, SHA-256 hashed session tokens, `HttpOnly; SameSite=Lax` session cookie.
-  - Set `ASDINSIGHT_APP__SESSION_COOKIE_SECURE=true` behind HTTPS.
-  - Double-submit CSRF (`asdinsight_csrf` cookie + `X-CSRF-Token` header) on cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE` routes.
-  - Per-IP sliding-window rate limiting on `/api/v1/auth/{register,login,demo}` (`429` + `Retry-After`).
-  - Automatic cleanup of expired sessions and stale demo accounts (`demo_user_ttl_hours`); registered accounts (`is_demo = 0`) are never removed.
-  - Auth-before-validation middleware returns `401` before Pydantic `422` on anonymous/expired `POST` requests to analysis, PDF, and research-prediction endpoints.
-- **Report safety & provenance:** Dynamic ReportLab `Paragraph` text is XML-escaped; HTML reports use `html.escape()`. Saved report downloads enforce ownership and return `X-Report-Provenance: server_verified`. `POST /api/v1/reports/pdf` forces `X-Report-Provenance: client_supplied_unverified`.
-- **Zero-retention uploads:** Container magic-byte validation, filename sanitization, 150 MB cap, isolated per-request temp dirs wiped in `finally:` blocks.
+> **Fresh-Clone / CI Reproducibility Note:** The repository tracks only the approved `v1` artifact (`artifacts/models/research_mmasd_activity_romp2d_110/`, SHA-256 `855c67cf5dc2457fd3d8cacecbfa8dd068798a9caa47458f933b2143f782f4b5`). The **Task 4** directory (`artifacts/models/research_mmasd_temporal_task4_v1/`, `45` files) and `data/raw/` are intentionally **git-ignored** and remain local only. Consequently, `tests/test_temporal_evaluation.py` (which loads real Task 4 JSON reports directly) requires those local Task 4 artifacts and **will fail on a fresh clone / GitHub Actions run** without them. Re-running offline `MMASD` training requires authorized local access to `data/raw/mmasd`.
 
 ---
 
-## Video Processing & Feature Engineering Pipeline
+## Research Limitations, Privacy & Ethics
 
-1. **Upload & Validation:** Extension allow-list (`.mp4`, `.mov`, `.avi`, `.webm`), file size limit (`150 MB`), container signature checks, filename sanitization.
-2. **Streaming Decoding & O(1) QA:** Single-`VideoCapture` streaming (`15 FPS` target, `max_sampled_frames=2700`), incremental brightness/blur accumulation without buffering full video in RAM.
-3. **MediaPipe Landmarks:** FaceMesh+Iris, Pose, and Hands with gap interpolation, smoothing, and cross-dataset `shoulder_width` normalization (handles missing hips explicitly without inventing coordinates). **Real-person validation is pending.**
-4. **Behavioural Indicators (`schema_version: 1.0.0`):**
-   - `gaze_head`, `motor_repetitive`, `posture_gesture`, conditional `response_to_name` (separates `lateral_head_shift_*` from rotational head yaw; never infers RTN without explicit audio cues), and exploratory `facial_affect` (excluded from ML scoring).
-   - Quality gate separates core features from optional/periodicity/conditional features.
+- **Non-diagnostic & unvalidated:** No ASD-vs-TD diagnostic labels exist locally; no clinical validation has been performed.
+- **ROMP2D ≠ MediaPipe:** Live `video_upload` uses `auto` torso-length normalization, `15 FPS` subsampling, `Pose 33` landmarks, and active face/iris features — incompatible with `MMASD ROMP2D` (`shoulder_width`, assumed `30 FPS`, `SMPL-24`, zero face/iris/audio).
+- **Zero real-person MediaPipe training data:** `Tasks 5A–5E` are synthetic-test verified only.
+- **Overfitting & uncalibrated probabilities:** `0.193–0.262` train-to-OOF gaps (`Task 4`), `0.4834` (`v1`), `probabilities_calibrated: false`.
+- **Ethics pending:** All 10 supervisor decisions (`D-01–D-10`) in [task7_supervisor_decision_register.md](docs/research/task7_supervisor_decision_register.md) remain `PENDING`. No children, clinical cohorts, or unconsented videos may be processed.
+- **Local-only hosting:** Single-process SQLite and in-memory rate limiting are for local demonstration only.
 
----
-
-## Key API Endpoints
-
-| Method & Path | Auth | Description |
-|---|---|---|
-| `GET /api/v1/health` | Public | Health, `model_loaded` (`false`), `model_version` (`null`), disclaimer |
-| `POST /api/v1/auth/register` | Public (rate-limited) | Create local scrypt account, set session + CSRF cookies |
-| `POST /api/v1/auth/login` | Public (rate-limited) | Sign in, set session + CSRF cookies |
-| `POST /api/v1/auth/demo` | Public (rate-limited) | Create isolated temporary demo session |
-| `POST /api/v1/auth/logout` | Cookie + CSRF | Revoke session and clear cookies |
-| `GET /api/v1/auth/me` | Required | Current authenticated user profile |
-| `PATCH /api/v1/auth/profile` | Required + CSRF | Update display name / preferred export |
-| `GET /api/v1/dashboard` | Required | User-scoped summary, diagnostic model state, dataset count |
-| `GET /api/v1/datasets` | Required | Live recursive local dataset availability & limitations |
-| `GET /api/v1/research/activity/status` | Required | Approved MMASD research artifact status, metrics & schema (no server paths) |
-| `GET /api/v1/research/activity/analyses` | Required | Owner-scoped analyses checked for MMASD 27-feature eligibility |
-| `POST /api/v1/research/activity/predict` | Required + CSRF | Experimental 11-class motor activity prediction (never diagnostic) |
-| `GET /api/v1/research/activity/evaluation` | Required | Verified offline 3-baseline CV/OOF evaluation & 11×11 confusion matrices |
-| `POST /api/v1/analyze/video/quality-check` | Required + CSRF* | Streaming container + QA check (deletes temp file) |
-| `POST /api/v1/analyze/video` | Required + CSRF* | Ephemeral video → QA → MediaPipe → features → optional ML |
-| `POST /api/v1/analyze/skeleton` | Required + CSRF* | In-memory skeleton JSON analysis |
-| `GET /api/v1/reports` | Required | User-scoped report history |
-| `GET /api/v1/reports/{id}` | Owner required | Full saved analysis JSON |
-| `DELETE /api/v1/reports/{id}` | Owner + CSRF | Delete one saved report |
-| `DELETE /api/v1/reports` | Required + CSRF | Clear authenticated user's report history |
-| `GET /api/v1/reports/{id}/{pdf,html,json}` | Owner required | Download server-verified report (`X-Report-Provenance: server_verified`) |
-| `POST /api/v1/reports/pdf` | Required + CSRF* | Render client-supplied payload labeled `client_supplied_unverified` |
-
-*\*Public anonymous access requires explicit `ASDINSIGHT_APP__ALLOW_PUBLIC_DEMO_ANALYSIS=true`.*
+See [asdinsight_remaining_limitations.md](docs/release/asdinsight_remaining_limitations.md) for the complete A–F limitation matrix and [asdinsight_release_notes.md](docs/release/asdinsight_release_notes.md) for release notes.
 
 ---
 
-## Local Datasets & Limitations
+## Future Research Roadmap (`[PROPOSED / PENDING]`)
 
-Zero local datasets contain verified binary ASD-versus-TD labels or local raw RGB video files:
-
-| Dataset | Local Status | Recursive Files | Parsed Scope | ASD vs. TD Labels? |
-|---|---|---:|---|---|
-| `MMASD` | `missing_annotations` | `565,756` | `romp_2d`: 1,693 clips / 11 classes / 32 subjects; `2d_openpose`: 1,374 non-empty clips / 10 classes (`frog_pose_fg` empty) | No (activity labels only) |
-| `DREAM` | `missing_annotations` | `3,126` | 3,121 sessions / 61 users; ADOS-G pre-test Module 1 (`n=55`) + Module 2 (`n=6`); omits hips | No (therapy cohort only) |
-| `ChildPlay_Gaze` | `metadata_only` | `414` | 401 clip CSVs, 0 videos, YouTube `video_id` proxies | No (gaze labels only) |
-| `SSBD` | `metadata_only` | `80` | 133 XML behavior intervals across 75 video-ID proxies, 0 videos | No (behavior labels only) |
-| `MMDB_RTN` | `empty_directory` | `0` | Empty folder; requires external authorization | No |
+1. **Governance & Protocol Freeze:** Resolve `D-01–D-10`, obtain IRB/REC ethics approval, official consent forms, encrypted storage, and separate pilot QA config (`6–8 s`, `pose ≥ 0.90`).
+2. **Consented Adult-Volunteer Pilot:** Record `N = 12–16` healthy adults (`18+`, audio stripped, unmirrored `1280×720`, `30.00 fps` CFR, `2` trials × `11` classes) using pseudonymous IDs.
+3. **MediaPipe-Native Training & Viewpoint Audit:** Extract `(64, 83)` sequences via `Tasks 5A–5E`, evaluate grouped CV baselines, frontal vs. oblique views, and `sing_and_clap_sac ↔ drumming_dr` separability.
+4. **Calibration & External Validation:** Expand cohort size, add participant-grouped probability calibration, and conduct independent external validation before making broader generalization claims.
 
 ---
 
-## MMASD Activity-Recognition Experiment & Reproducibility
+## Repository Structure
 
-**Task:** `mmasd_activity` (11-class motor activity recognition — **NOT** ASD diagnosis)
-**Artifact:**`artifacts/models/research_mmasd_activity_romp2d_110/`
-**SHA-256 (`research_model.joblib`):** `855c67cf5dc2457fd3d8cacecbfa8dd068798a9caa47458f933b2143f782f4b5`
-**Config:**`MMASD` `romp_2d`, `110` balanced clips (`10`/class), `31` participants, `27` usable behavioral features (`facial_affect__*` excluded), `random_seed=42`, `StratifiedGroupKFold(n_splits=5, group=subject_id)`
-
-| Baseline Model | Training Macro-F1 (seen) | CV Macro-F1 (5-fold) | OOF Macro-F1 (unseen) | OOF Balanced Acc | Train-to-OOF Gap |
-|---|---:|---:|---:|---:|---:|
-| **`random_forest` (selected)** | **`0.9956`** | **`0.4725 ± 0.0567`** | **`0.5122`** | **`0.5182`** | **`0.4834`** |
-| `svm_rbf` | `0.7630` | `0.3638 ± 0.0596` | `0.4179` | `0.4091` | `0.3451` |
-| `logistic_regression` | `0.7786` | `0.3682 ± 0.1387` | `0.4027` | `0.4000` | `0.3759` |
-
-- **Overfitting limitation:** The `0.4834` gap between `random_forest` training Macro-F1 (`0.9956`) and unseen out-of-fold Macro-F1 (`0.5122`) indicates substantial overfitting on this small `110`-clip / `31`-participant sample. High training scores are **not** evidence of generalization.
-- **Genuine saved confusion matrix:** Aggregated 11×11 out-of-fold confusion matrices are saved for all 3 baselines; per-class precision, recall, F1, and support are derived mathematically from them (verified `diff ≤ 1.11e-16` vs. saved macro averages).
-- **Unavailable evaluation data (not fabricated):** Per-clip/per-participant prediction rows, out-of-fold predicted probabilities (no multi-class ROC-AUC, PR-AUC, log-loss, or calibration curves), per-fold confusion matrices, and external validation results.
-- **Reproducibility notes:**
-  - `python -m asdinsight.train --config configs/training.yaml --task mmasd_activity --modality romp_2d --max-clips 110 --output-dir artifacts/models/research_mmasd_activity_romp2d_110`
-  - Exact selected clip IDs were not persisted in `evaluation_results.json`; exact re-training depends on identical local `data/raw/mmasd` ordering and pinned package versions.
-  - `train.py` uses dedicated multiclass baseline hyperparameters (`RandomForestClassifier(n_estimators=200, max_depth=12)`, `SVC(C=2.0)`) rather than the binary-screening defaults in `configs/training.yaml`.
-  - Diagnostic training (`--task asd_vs_td_screening`) is intentionally refused on local data.
-
----
-
-## Known Limitations & Future Research Directions
-
-- **Not clinically validated or production-ready:** No ASD-vs-TD control cohort exists locally; outputs must never guide clinical decisions.
-- **Real-person MediaPipe testing pending:** Automated tests use synthetic/blank frames and mocked backends.
-- **Manual browser visual check pending:** Automated Chrome DevTools walkthrough was unavailable in the development environment; desktop/mobile rendering should be verified interactively.
-- **Single-process in-memory rate limiter:** Multi-worker deployments require a shared store (e.g., Redis) and HTTPS reverse proxy.
-- **No CI workflow (`.github/workflows/`) yet:** Add automated pytest + `node --check` CI before public release.
-- **Handcrafted sequence proxies:** `HandcraftedTemporalSummaryClassifier` and `HandcraftedGraphSummaryClassifier` are NumPy/scikit-learn proxies, not trainable neural CNN+GRU or ST-GCN models.
-- **Future research:** Larger multi-site MMASD training with persisted clip-ID manifests and saved OOF probabilities, DREAM ADOS-G module harmonization, authorized adult-volunteer MediaPipe benchmarking, and genuine neural sequence modeling only after appropriate data governance.
+```text
+ASDInsight/
+├── .github/workflows/ci.yml                 # Python 3.10 + Node CI workflow
+├── artifacts/models/
+│   └── research_mmasd_activity_romp2d_110/  # Tracked v1 artifact (SHA-256 pinned, non-diagnostic)
+├── configs/                                 # default.yaml, training.yaml, experiment configs
+├── docs/
+│   ├── presentation/                        # 14-slide PPTX, script, overview & Task 12A screenshots
+│   ├── release/                             # Release notes, limitations, demo readiness & QA checklist
+│   ├── research/                            # Task 6 supervisor package & Task 7 decision register
+│   └── research_planning/                   # Task 5C adult motor-activity protocol
+├── src/asdinsight/
+│   ├── data/                                # Dataset adapters, temporal_mmasd.py, mediapipe_activity_dataset.py
+│   ├── features/                            # Behavioural indicators (1.0.0) & isolated v2/v3 research modules
+│   ├── landmarks/                           # MediaPipe wrapper, harmonization & normalization
+│   ├── models/                              # research_activity.py, Task 4 temporal models & eval reader
+│   ├── reporting/                           # XML/HTML-escaped PDF & HTML report generators
+│   ├── video/                               # Container validation, streaming decode & O(1) QA
+│   └── web/                                 # FastAPI app, SQLite store, CSRF/auth, static SPA
+├── tests/                                   # 185 automated tests (unit, security, compatibility, UI contract)
+├── .env.example                             # Safe example environment overrides (no secrets)
+├── .gitignore                               # Protects .venv, .env, data/, tmp/, reports/, Task 4 artifacts
+└── pyproject.toml                           # Pinned Python 3.10 dependencies
+```
