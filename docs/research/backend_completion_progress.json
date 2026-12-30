@@ -1,6 +1,6 @@
 {
   "program": "ASDInsight Autonomous Sequential Backend & ML Completion Program",
-  "repository": "C:\\Users\\nishi\\ASDInsight",
+  "repository": "ASDInsight",
   "git_head_at_start": "ce66aff77e48008ba88981d9f9ff87b23011bc7b",
   "completed_at": "2026-12-31",
   "protected_v1_sha256": "855C67CF5DC2457FD3D8CACECBFA8DD068798A9CAA47458F933B2143F782F4B5",
@@ -16,62 +16,142 @@
     "13A": {
       "status": "PASS",
       "objective": "Decouple ordinary tests from git-ignored local Task 4 artifacts and fix CI env override bug.",
-      "files_changed": ["tests/test_temporal_evaluation.py", ".github/workflows/ci.yml"],
+      "files_changed": [
+        "tests/test_temporal_evaluation.py",
+        ".github/workflows/ci.yml"
+      ],
       "test_results": {
         "local_focused": "4/4 passed",
         "fresh_clone_simulation": "187 passed, 1 skipped (real local Task 4 integration test), 0 failed",
         "remote_github_actions": "NOT RUN (no push performed)"
       },
-      "limitations": ["Remote GitHub Actions execution not yet triggered."],
+      "limitations": [
+        "Remote GitHub Actions execution not yet triggered."
+      ],
       "next_stage": "13B"
     },
     "13B": {
       "status": "PASS",
       "objective": "Record non-destructive local baseline snapshot, hashes, dependency versions, dataset manifests, and metrics.",
       "files_changed": [],
-      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/baseline_snapshot.json"],
-      "test_results": {"v1_sha256_match": true, "task4_checksums": "45/45"},
+      "artifacts": [
+        "artifacts/models/research_mmasd_backend_completion_v1/baseline_snapshot.json"
+      ],
+      "test_results": {
+        "v1_sha256_match": true,
+        "task4_checksums": "45/45"
+      },
       "next_stage": "14A"
     },
     "14A": {
       "status": "PASS_WITH_LIMITATIONS",
       "objective": "Controlled overfitting reduction experiments using nested participant-grouped CV on MMASD ROMP2D (215 summary features).",
-      "files_changed": ["src/asdinsight/models/backend_completion_experiments.py"],
-      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"],
+      "files_changed": [
+        "src/asdinsight/models/backend_completion_experiments.py"
+      ],
+      "artifacts": [
+        "artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"
+      ],
       "key_results": {
-        "svm_rbf_baseline_ref": {"macro_f1": 0.7824, "balanced_accuracy": 0.7754, "gap": 0.2021},
-        "svm_rbf_reg_nested": {"macro_f1": 0.7753, "balanced_accuracy": 0.7761, "gap": 0.1711},
-        "svm_rbf_pca92_nested": {"macro_f1": 0.7648, "balanced_accuracy": 0.7750, "gap": 0.1466},
-        "logreg_pca90_nested": {"macro_f1": 0.7091, "balanced_accuracy": 0.7443, "gap": 0.1150},
-        "hgb_reg_nested": {"macro_f1": 0.7525, "balanced_accuracy": 0.7438, "gap": 0.2475}
+        "svm_rbf_baseline_ref": {
+          "macro_f1": 0.7824,
+          "balanced_accuracy": 0.7754,
+          "gap": 0.2021
+        },
+        "svm_rbf_reg_nested": {
+          "macro_f1": 0.7753,
+          "balanced_accuracy": 0.7761,
+          "gap": 0.1711
+        },
+        "svm_rbf_pca92_nested": {
+          "macro_f1": 0.7648,
+          "balanced_accuracy": 0.7750,
+          "gap": 0.1466
+        },
+        "logreg_pca90_nested": {
+          "macro_f1": 0.7091,
+          "balanced_accuracy": 0.7443,
+          "gap": 0.1150
+        },
+        "hgb_reg_nested": {
+          "macro_f1": 0.7525,
+          "balanced_accuracy": 0.7438,
+          "gap": 0.2475
+        }
       },
-      "limitations": ["Pure regularization reduced gaps at a small Macro-F1 cost (classic bias-variance tradeoff on N=32 participants)."],
+      "limitations": [
+        "Pure regularization reduced gaps at a small Macro-F1 cost (classic bias-variance tradeoff on N=32 participants)."
+      ],
       "next_stage": "14B"
     },
     "14B": {
       "status": "PASS_WITH_LIMITATIONS",
       "objective": "Class imbalance & sing_and_clap_sac weak-class experiments with 28 genuine bilateral coordination/rhythm features.",
-      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"],
+      "artifacts": [
+        "artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"
+      ],
       "key_results": {
-        "svm_reg_ext243_bal": {"macro_f1": 0.8119, "balanced_accuracy": 0.8036, "gap": 0.1723, "sac_f1": 0.5858, "sac_as_dr": 34, "dr_as_sac": 54},
-        "svm_reg_ext243_os_sac": {"macro_f1": 0.8127, "balanced_accuracy": 0.8077, "gap": 0.1670, "sac_f1": 0.5714},
-        "logreg_l2_ext243": {"macro_f1": 0.7866, "balanced_accuracy": 0.8040, "gap": 0.1572, "sac_f1": 0.5625},
+        "svm_reg_ext243_bal": {
+          "macro_f1": 0.8119,
+          "balanced_accuracy": 0.8036,
+          "gap": 0.1723,
+          "sac_f1": 0.5858,
+          "sac_as_dr": 34,
+          "dr_as_sac": 54
+        },
+        "svm_reg_ext243_os_sac": {
+          "macro_f1": 0.8127,
+          "balanced_accuracy": 0.8077,
+          "gap": 0.1670,
+          "sac_f1": 0.5714
+        },
+        "logreg_l2_ext243": {
+          "macro_f1": 0.7866,
+          "balanced_accuracy": 0.8040,
+          "gap": 0.1572,
+          "sac_f1": 0.5625
+        },
         "classes_improved_svm_ext243_vs_base": "9/11 improved; 2 tiny dips (frog_pose_fg -0.0095, squat_sq -0.0092)"
       },
-      "limitations": ["sing_and_clap_sac improved +0.0595 to 0.5858 F1, still below the aspirational 0.65 target."],
+      "limitations": [
+        "sing_and_clap_sac improved +0.0595 to 0.5858 F1, still below the aspirational 0.65 target."
+      ],
       "next_stage": "14C"
     },
     "14C": {
       "status": "PASS_WITH_LIMITATIONS",
       "objective": "Participant-grouped inner-OOF probability calibration (temperature, Platt sigmoid, isotonic) & selective abstention.",
-      "artifacts": ["artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"],
+      "artifacts": [
+        "artifacts/models/research_mmasd_backend_completion_v1/stages_14abcd_results.json"
+      ],
       "key_results": {
-        "rf_reg_ext243_raw": {"brier": 0.3476, "ece_10bin": 0.1813},
-        "rf_reg_ext243_temp_scaled": {"brier": 0.3041, "nll": 0.7305, "ece_10bin": 0.0622, "temps": [0.5969, 0.6618, 0.7075]},
-        "logreg_l2_ext243_raw": {"brier": 0.3238, "ece_10bin": 0.0554},
-        "svm_reg_ext243_bal_temp": {"brier": 0.3588, "nll": 0.9090, "ece_10bin": 0.1713}
+        "rf_reg_ext243_raw": {
+          "brier": 0.3476,
+          "ece_10bin": 0.1813
+        },
+        "rf_reg_ext243_temp_scaled": {
+          "brier": 0.3041,
+          "nll": 0.7305,
+          "ece_10bin": 0.0622,
+          "temps": [
+            0.5969,
+            0.6618,
+            0.7075
+          ]
+        },
+        "logreg_l2_ext243_raw": {
+          "brier": 0.3238,
+          "ece_10bin": 0.0554
+        },
+        "svm_reg_ext243_bal_temp": {
+          "brier": 0.3588,
+          "nll": 0.9090,
+          "ece_10bin": 0.1713
+        }
       },
-      "limitations": ["SVM decision-score softmax remains poorly calibrated (ECE 0.1713); isotonic/Platt OvR overfit on N=32."],
+      "limitations": [
+        "SVM decision-score softmax remains poorly calibrated (ECE 0.1713); isotonic/Platt OvR overfit on N=32."
+      ],
       "next_stage": "14D"
     },
     "14D": {
@@ -82,9 +162,21 @@
         "artifacts/models/research_mmasd_backend_completion_v1/candidate_svm_reg_ext243_romp2d_ONLY.joblib"
       ],
       "key_results": {
-        "leakage_audit": {"subject_overlap_count": 0, "session_overlap_count": 0, "duplicate_clip_id_overlap": 0, "splits_checked": 15, "exact_duplicate_summary_rows": 0},
-        "svm_reg_ext243_bal_95ci": [0.7516, 0.8535],
-        "svm_rbf_baseline_95ci": [0.7134, 0.8309],
+        "leakage_audit": {
+          "subject_overlap_count": 0,
+          "session_overlap_count": 0,
+          "duplicate_clip_id_overlap": 0,
+          "splits_checked": 15,
+          "exact_duplicate_summary_rows": 0
+        },
+        "svm_reg_ext243_bal_95ci": [
+          0.7516,
+          0.8535
+        ],
+        "svm_rbf_baseline_95ci": [
+          0.7134,
+          0.8309
+        ],
         "candidate_sha256": "e8a202c6d123bf7fe4033229200990d0359fd28507199f4e0ba11be4c790efb7"
       },
       "limitations": [
@@ -96,20 +188,30 @@
     "15A": {
       "status": "BLOCKED",
       "objective": "Verify MediaPipe Pose 33 infrastructure & authorized data feasibility.",
-      "test_results": {"test_mediapipe_activity_dataset": "7/7 passed", "local_raw_videos": 0},
-      "limitations": ["0 authorized real-person MediaPipe RGB videos exist locally; all Task 7 ethics decisions (D-01–D-10) remain PENDING."],
+      "test_results": {
+        "test_mediapipe_activity_dataset": "7/7 passed",
+        "local_raw_videos": 0
+      },
+      "limitations": [
+        "0 authorized real-person MediaPipe RGB videos exist locally; all Task 7 ethics decisions (D-01–D-10) remain PENDING."
+      ],
       "next_stage": "15B"
     },
     "15B": {
       "status": "BLOCKED",
       "objective": "Compatible MediaPipe-native model training & live integration.",
-      "limitations": ["Skipped per stopping rules because Stage 15A confirmed zero authorized MediaPipe-native training data. Existing non-predictive video workflow and server-side video_upload guard remain intact."],
+      "limitations": [
+        "Skipped per stopping rules because Stage 15A confirmed zero authorized MediaPipe-native training data. Existing non-predictive video workflow and server-side video_upload guard remain intact."
+      ],
       "next_stage": "16"
     },
     "16": {
       "status": "PASS",
       "objective": "Final backend verification: full pytest, JS syntax, pip check, v1 SHA-256, Task 4 checksums, health contract, consolidated report.",
-      "files_changed": ["docs/research/asdinsight_backend_completion_report.md", "docs/research/backend_completion_progress.json"],
+      "files_changed": [
+        "docs/research/asdinsight_backend_completion_report.md",
+        "docs/research/backend_completion_progress.json"
+      ],
       "test_results": {
         "pytest_local": "188/188 passed",
         "node_check": "exit 0",
@@ -130,7 +232,9 @@
         "tests/test_final_validation.py",
         "docs/research/task17_final_ml_validation_report.md"
       ],
-      "artifacts": ["artifacts/models/research_mmasd_final_validation_v1/"],
+      "artifacts": [
+        "artifacts/models/research_mmasd_final_validation_v1/"
+      ],
       "key_results": {
         "mean_jaccard_distance": 0.6932,
         "best_classification_candidate": "svm_reg_ext243_os_sac (Macro-F1 0.7883±0.0103, Bal 0.7857, Gap 0.1816, delta F1 +0.0264 CI [+0.0137, +0.0376], P>0=1.000)",
@@ -151,7 +255,9 @@
         "tests/test_task18_optimization.py",
         "docs/research/task18_targeted_optimization_report.md"
       ],
-      "artifacts": ["artifacts/models/research_mmasd_targeted_optimization_v1/"],
+      "artifacts": [
+        "artifacts/models/research_mmasd_targeted_optimization_v1/"
+      ],
       "key_results": {
         "winner": "targeted_sac_disc_svm (255 feats + sqrt tempered class weights p=0.5)",
         "ctrl5_macro_f1": "0.7957±0.0076 (delta vs T17 os_sac +0.0080 CI [+0.0001, +0.0157] P>0=0.976; delta vs T4 +0.0344 P>0=1.000)",
@@ -175,7 +281,9 @@
         "src/asdinsight/models/task19_common_feature_benchmark.py",
         "docs/research/task19_mediapipe_compatibility_feasibility_report.md"
       ],
-      "artifacts": ["artifacts/models/research_mmasd_task19_common_v1/"],
+      "artifacts": [
+        "artifacts/models/research_mmasd_task19_common_v1/"
+      ],
       "key_results": {
         "top_dataset_discovery": "MMASD+ (pavanravva/Enhanced-MMASD, arXiv:2408.15077) — same lab, 11 classes, MediaPipe 3D-Skeleton CSVs + child/therapist filtering (no raw RGB; root LICENSE/schema verification & authorization pending)",
         "alternative_public_datasets": "None cover all 11 classes cleanly; NTU-120 covers 1-2/11 exact; Kinetics/UCF101/Penn/Toyota/H3.6M insufficient or restricted",
@@ -186,6 +294,27 @@
         "Zero authorized real-person RGB videos locally; MediaPipe target-domain validation remains BLOCKED.",
         "COMMON-102 benchmark is source-domain (MMASD ROMP2D) only — does NOT prove real-world MediaPipe generalization.",
         "Decisions D-01 through D-10 remain PENDING; server-side HTTP 422 guard and model_loaded=false preserved."
+      ],
+      "next_stage": "20"
+    },
+    "20": {
+      "status": "BLOCKED_ON_LICENSE_AND_SCHEMA_VERIFICATION",
+      "objective": "Inspect Enhanced-MMASD (MMASD+) repository, arXiv:2408.15077, license terms, and CSV schema; build fail-closed ingestion contract without unauthorized downloads or fake training.",
+      "files_changed": [
+        "src/asdinsight/data/enhanced_mmasd_adapter.py",
+        "tests/test_enhanced_mmasd_adapter.py",
+        "docs/research/task20_enhanced_mmasd_status_report.md"
+      ],
+      "artifacts": [],
+      "key_results": {
+        "repo_license_finding": "pavanravva/Enhanced-MMASD has NO root LICENSE file (404); arXiv CC BY 4.0 covers the paper only; upstream MMASD repo is Apache-2.0 software license without separate human-subject DUA",
+        "schema_finding": "Upstream lstm.py/proposed_model.py/lstm_3d_cnn.py use input_size=75 (NOT standard MediaPipe Pose 33: 99/132 cols) with Unnamed: 0, ASD_Label, Action_Label; conflicting int label orders across scripts; random_split clip leakage in published baseline",
+        "class_count_reconciliation": "Enhanced-MMASD Table 1 (1,315 clips) matches local ROMP2D (1,693 clips) EXACTLY on 9/11 classes; squat differs by 1 (101 vs 102); drumming_dr accounts for 377/378 difference (168 vs 545)",
+        "adapter_contract_tests": "4/4 passed (synthetic contract tests only; zero Enhanced-MMASD data downloaded)"
+      },
+      "limitations": [
+        "Phases 2-6 real-data ingestion, paired cross-domain evaluation, MediaPipe-native training, and calibration are BLOCKED pending explicit license/DUA confirmation and user authorization to inspect Sample_Data/3D-Skeleton-Data.zip (6.14 MB).",
+        "Server-side HTTP 422 compatibility guard and model_loaded=false preserved."
       ],
       "next_stage": null
     }
