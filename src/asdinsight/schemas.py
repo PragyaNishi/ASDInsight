@@ -882,6 +882,8 @@ class ResearchActivityEligibleAnalysisItem(_StrictSchema):
     qa_status: str = Field(min_length=1)
     eligible: bool
     eligibility_reason: str = Field(min_length=1)
+    domain_compatible: bool = True
+    domain_compatibility_reason: str | None = None
     expected_feature_count: int = Field(ge=0)
     finite_feature_count: int = Field(ge=0)
     missing_feature_count: int = Field(ge=0)

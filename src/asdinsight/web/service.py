@@ -52,6 +52,7 @@ from asdinsight.models.research_activity import (
     load_research_evaluation_report,
     predict_research_activity,
     try_load_research_activity_bundle,
+    validate_research_activity_domain_compatibility,
 )
 from asdinsight.models.temporal import frames_to_pose_tensor
 from asdinsight.models.trainer import (
@@ -299,6 +300,11 @@ class ScreeningPipelineService:
                 continue
             saved_result = stored[1]
             info = inspect_research_activity_features(bundle, saved_result.behavioral_features)
+            domain_ok, domain_reason = validate_research_activity_domain_compatibility(
+                saved_result.input_type
+            )
+            is_eligible = bool(info["eligible"]) and domain_ok
+            elig_reason = str(info["eligibility_reason"]) if domain_ok else str(domain_reason)
             expected_n = len(bundle.feature_names)
             missing_n = len(info["missing_names"])
             results.append(
@@ -308,14 +314,16 @@ class ScreeningPipelineService:
                     input_type=item.input_type,
                     source_filename=item.source_filename,
                     qa_status=item.qa_status,
-                    eligible=bool(info["eligible"]),
-                    eligibility_reason=str(info["eligibility_reason"]),
+                    eligible=is_eligible,
+                    eligibility_reason=elig_reason,
+                    domain_compatible=domain_ok,
+                    domain_compatibility_reason=domain_reason,
                     expected_feature_count=expected_n,
                     finite_feature_count=int(info["finite_count"]),
                     missing_feature_count=missing_n,
                     kinematic_finite_count=int(info["kinematic_finite"]),
                     finite_feature_ratio=round(float(info["finite_ratio"]), 4),
-                    will_use_median_imputation=bool(info["eligible"] and missing_n > 0),
+                    will_use_median_imputation=bool(is_eligible and missing_n > 0),
                     missing_feature_names=list(info["missing_names"]),
                     available_features=dict(info["available_features"]),
                 )
@@ -339,16 +347,29 @@ class ScreeningPipelineService:
             saved = self.get_authorized_result(clean_id, requesting_user_id=requesting_user_id)
             if saved is None:
                 raise KeyError(f"Analysis '{clean_id}' not found.")
+            # Fail-closed server-side provenance check AFTER owner authorization (no existence leak).
+            domain_ok, domain_reason = validate_research_activity_domain_compatibility(
+                saved.input_type
+            )
+            if not domain_ok:
+                raise ActivityInputValidationError(domain_reason)
             if saved.behavioral_features is None:
                 raise ActivityInputValidationError(
                     f"Saved analysis '{clean_id}' has no extracted behavioral features."
                 )
-            feat_input = saved.behavioral_features
+            pred = predict_research_activity(
+                self.research_activity_bundle,
+                saved.behavioral_features,
+                source_input_type=saved.input_type,
+                require_verified_source_provenance=True,
+            )
         else:
             assert payload.features is not None
-            feat_input = payload.features
+            pred = predict_research_activity(
+                self.research_activity_bundle,
+                payload.features,
+            )
 
-        pred = predict_research_activity(self.research_activity_bundle, feat_input)
         asd_status = "unavailable" if self.model_bundle is None else "loaded"
         return pred.model_copy(update={"asd_diagnostic_model_status": asd_status})
 

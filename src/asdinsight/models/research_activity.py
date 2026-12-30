@@ -52,6 +52,19 @@ APPROVED_TARGET_VARIABLE = "activity_label"
 APPROVED_MODALITY = "romp_2d"
 APPROVED_MODEL_VERSION = "research-mmasd-romp2d-110-v1"
 MIN_FINITE_FEATURE_RATIO = 0.50
+SUPPORTED_SAVED_ANALYSIS_INPUT_TYPES: frozenset[str] = frozenset({"skeleton_json"})
+
+INCOMPATIBLE_DOMAIN_VIDEO_UPLOAD_REASON = (
+    "Incompatible domain: live 'video_upload' analyses use MediaPipe "
+    "(auto torso-length normalization, 15 FPS subsampling, Pose 33 landmarks, and active face/iris modalities), "
+    "which are NOT compatible with the MMASD ROMP 2D training distribution "
+    "(shoulder_width normalization, assumed 30 FPS, SMPL-24 joints, zero face/iris/audio). "
+    "Predictions are blocked until a compatible MediaPipe-native model is trained and validated."
+)
+AMBIGUOUS_PROVENANCE_REASON = (
+    "Incompatible or unverified provenance: saved analysis input_type is missing or unrecognized; "
+    "refusing to run the MMASD ROMP 2D research model without established input-domain compatibility."
+)
 
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -384,6 +397,28 @@ def try_load_research_activity_bundle(
     )
 
 
+def validate_research_activity_domain_compatibility(
+    input_type: str | None,
+) -> tuple[bool, str | None]:
+    """Validate trusted server-side analysis provenance against the MMASD ROMP 2D research model.
+
+    Fail-closed policy:
+    - ``"video_upload"`` is ALWAYS rejected because live MediaPipe video processing differs from
+      MMASD ROMP 2D training in normalization, temporal sampling/FPS, landmark topology, and
+      face/iris/audio availability.
+    - ``"skeleton_json"`` is permitted for the pre-extracted skeleton research workflow.
+    - Missing, empty, or unknown provenance values fail closed.
+    """
+    if input_type is None or not isinstance(input_type, str):
+        return False, AMBIGUOUS_PROVENANCE_REASON
+    cleaned = input_type.strip().lower()
+    if cleaned == "video_upload":
+        return False, INCOMPATIBLE_DOMAIN_VIDEO_UPLOAD_REASON
+    if cleaned in SUPPORTED_SAVED_ANALYSIS_INPUT_TYPES:
+        return True, None
+    return False, AMBIGUOUS_PROVENANCE_REASON
+
+
 def inspect_research_activity_features(
     bundle: ResearchActivityBundle,
     features: Mapping[str, float | None] | BehavioralFeatures | None,
@@ -514,8 +549,15 @@ def predict_research_activity(
     features: Mapping[str, float | None] | BehavioralFeatures,
     *,
     min_finite_ratio: float = MIN_FINITE_FEATURE_RATIO,
+    source_input_type: str | None = None,
+    require_verified_source_provenance: bool = False,
 ) -> ResearchActivityPredictionResponse:
-    """Validate structured features and run the exact training sklearn Pipeline."""
+    """Validate provenance + structured features and run the exact training sklearn Pipeline."""
+    if require_verified_source_provenance or source_input_type is not None:
+        domain_ok, domain_reason = validate_research_activity_domain_compatibility(source_input_type)
+        if not domain_ok:
+            raise ActivityInputValidationError(domain_reason or AMBIGUOUS_PROVENANCE_REASON)
+
     if isinstance(features, Mapping) and not features:
         raise ActivityInputValidationError("Feature payload is empty; no activity features provided.")
 
@@ -586,6 +628,20 @@ def predict_research_activity(
         warnings.append(
             f"{imputed_count} missing feature(s) were imputed using training-set medians; "
             "results are sensitive to missingness."
+        )
+    if source_input_type is None:
+        warnings.append(
+            "Direct feature submission has no server-verified ROMP 2D extraction provenance; "
+            "do not submit features exported from live MediaPipe video uploads."
+        )
+    avail = info["available_features"]
+    if (
+        (avail.get("gaze_head__valid_face_frame_ratio") or 0.0) > 0.0
+        or (avail.get("gaze_head__iris_available_ratio") or 0.0) > 0.0
+    ):
+        warnings.append(
+            "Domain caution: input contains non-zero face/iris availability ratios, whereas "
+            "all 110 MMASD ROMP 2D training clips had 0.0 for face, iris, and audio features."
         )
     warnings.append(
         "Preliminary experimental result: MMASD OOF Macro-F1 was 0.5122 vs. training "

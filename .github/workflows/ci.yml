@@ -46,7 +46,4 @@ jobs:
         run: node --check src/asdinsight/web/static/app.js
 
       - name: Run automated test suite
-        env:
-          ASDINSIGHT_APP__DATABASE_PATH: ${{ runner.temp }}/asdinsight_ci_state.sqlite3
-          ASDINSIGHT_APP__TEMP_DIR: ${{ runner.temp }}/asdinsight_ci_tmp
         run: python -m pytest -q

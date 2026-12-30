@@ -156,12 +156,13 @@
       </div>
 
       <nav class="sidebar-nav">
-        <button type="button" class="nav-item active" data-page="dashboardView">Dashboard</button>
+        <button type="button" class="nav-item active" data-page="dashboardView" aria-current="page">Dashboard</button>
         <button type="button" class="nav-item" data-page="videoAnalysisView">Video Analysis</button>
         <button type="button" class="nav-item" data-page="howItWorksView">How It Works</button>
         <button type="button" class="nav-item" data-page="researchView">Research &amp; Datasets</button>
         <button type="button" class="nav-item" data-page="researchDemoView">Research Demo</button>
         <button type="button" class="nav-item" data-page="researchEvalView">Research Evaluation</button>
+        <button type="button" class="nav-item" data-page="temporalEvalView">Model Benchmark (Task 4)</button>
         <button type="button" class="nav-item" data-page="reportsView">Previous Reports</button>
         <button type="button" class="nav-item" data-page="aboutView">About ASDInsight</button>
         <button type="button" class="nav-item" data-page="settingsView">Settings</button>
@@ -179,7 +180,7 @@
     <div class="main-area">
       <header class="top-header">
         <div class="header-left">
-          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle navigation">&#9776;</button>
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">&#9776;</button>
           <div>
             <div class="page-kicker" id="headerKicker">Overview</div>
             <h2 id="headerTitle">Dashboard</h2>
@@ -286,6 +287,7 @@
             </div>
             <div class="actions-bar">
               <button type="button" class="btn-secondary btn-sm" data-goto="researchDemoView">Open Research Demonstration &rarr;</button>
+              <button type="button" class="btn-secondary btn-sm" data-goto="temporalEvalView">Open Temporal Model Benchmark &rarr;</button>
             </div>
           </article>
         </section>
@@ -337,13 +339,20 @@
               </div>
             </form>
 
+            <div id="preQaLoadingRow" class="spinner-row mt-14" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Checking video metadata, frame integrity, brightness, and sharpness on the server. Raw media is deleted right after the check.</span>
+            </div>
+
             <!-- Pre-Analysis Video Quality Assessment Card -->
             <div id="preQaResultBox" class="qa-result-box" hidden>
               <div class="qa-box-head">
                 <h4 id="preQaHeading">Video Quality Assessment</h4>
                 <span id="preQaStatusBadge" class="status-pill">—</span>
               </div>
+              <p id="preQaSummaryText" class="qa-summary-text muted small"></p>
               <div id="preQaMetricsGrid" class="qa-metrics-grid"></div>
+              <div id="preQaChecksWrap" class="table-wrap qa-checks-wrap" hidden></div>
               <ul id="preQaWarningsList" class="clean-list small"></ul>
             </div>
 
@@ -353,10 +362,18 @@
                 <h4>Video Upload &amp; Processing Status</h4>
                 <span id="uploadPctBadge" class="status-pill pill-seafoam">0%</span>
               </div>
+              <div id="uploadProgressWrap" class="upload-progress-wrap" role="progressbar" aria-label="Video upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="uploadProgressBar" class="upload-progress-bar" style="width:0%"></div>
+              </div>
               <p id="processingStatusNote" class="muted small">Waiting to start upload...</p>
               <div id="processingSpinnerRow" class="spinner-row" hidden>
                 <span class="spinner" aria-hidden="true"></span>
                 <span>Upload complete. Server is running OpenCV QA, MediaPipe landmark extraction, and behavioural feature computation. Progress updates once the backend finishes.</span>
+              </div>
+              <div id="processingActionsRow" class="actions-bar mt-8" hidden>
+                <button type="button" id="cancelUploadBtn" class="btn-danger-outline btn-sm" hidden>Cancel Upload</button>
+                <button type="button" id="retryAnalysisBtn" class="btn-primary btn-sm" hidden>Retry Analysis</button>
+                <button type="button" id="replaceAfterErrorBtn" class="btn-secondary btn-sm" hidden>Choose Another Video</button>
               </div>
               <ol class="stage-list" id="processingStageList"></ol>
             </div>
@@ -404,6 +421,8 @@
               </div>
             </div>
 
+            <div id="resultsFeedback" class="feedback-banner" hidden></div>
+
             <!-- A. Analysis Overview & QA -->
             <div class="two-col-grid">
               <article class="card">
@@ -418,6 +437,18 @@
                 <div id="resStagesList" class="stage-telemetry-list"></div>
               </article>
             </div>
+
+            <article class="card" id="resQaChecksCard" hidden>
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Section A.1 · Quality Gate Details</span>
+                  <h3>Individual Video Quality Checks</h3>
+                  <p id="resQaSummaryText" class="muted small"></p>
+                </div>
+                <span id="resQaStatusPill" class="status-pill">—</span>
+              </div>
+              <div id="resQaChecksWrap" class="table-wrap qa-checks-wrap"></div>
+            </article>
 
             <!-- H. Explainable AI & Available ML Analysis (Most Important) -->
             <article class="card xai-highlight-card">
@@ -655,12 +686,24 @@
                   <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Go to Video Analysis &rarr;</button>
                 </div>
 
+                <div class="disclaimer-box mt-8" id="raCompatNoticeBox" role="alert">
+                  <svg class="icon-warn" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z" fill="currentColor"/>
+                  </svg>
+                  <div>
+                    <strong>ROMP 2D vs. MediaPipe Compatibility Boundary:</strong>
+                    Matching feature schema version (<code>v1.0.0</code>) and 27 feature names do <strong>not</strong> make live MediaPipe videos compatible with this model.
+                    Training used MMASD <strong>ROMP 2D</strong> (<code>shoulder_width</code> normalization, assumed <code>30 FPS</code>, SMPL-24 joints, and zero face/iris/audio cues), whereas live video uploads run <strong>MediaPipe</strong> (<code>auto</code> torso-length normalization, <code>15 FPS</code> subsampling, active face/iris). Live <code>video_upload</code> analyses are intentionally blocked from prediction here until a compatible MediaPipe-native model is trained and validated.
+                  </div>
+                </div>
+
                 <div id="raSelectedAnalysisPanel" class="qa-result-box mt-14" hidden>
                   <div class="qa-box-head">
                     <h4 id="raSelectedTitle">Selected Analysis Feature Check</h4>
                     <span id="raSelectedEligibilityPill" class="status-pill">—</span>
                   </div>
                   <p id="raSelectedReason" class="small"></p>
+                  <div id="raSelectedCompatWarning" class="overfit-callout mt-8" hidden></div>
                   <div class="truth-note-strip mt-8">
                     <strong>Ground-Truth Label Status:</strong> Not attached — uploaded and account analyses have no verified MMASD activity ground-truth label. Any model output below is an <em>experimental prediction</em>, not a verified label.
                   </div>
@@ -727,8 +770,8 @@
             <div id="raPredictionMetaGrid" class="qa-metrics-grid mt-14"></div>
             <p id="raInputQualityBox" class="small muted mt-8"></p>
 
-            <h4 class="mt-14">All 11 Activity Class Probabilities</h4>
-            <p class="muted small">Sorted descending from the pipeline's <code>predict_proba()</code> output (preliminary, non-externally-validated probabilities).</p>
+            <h4 class="mt-14">All 11 Activity Class Probabilities (Uncalibrated)</h4>
+            <p class="muted small">Sorted descending from the pipeline's uncalibrated <code>predict_proba()</code> output — <strong>NOT</strong> calibrated confidence scores and not externally validated.</p>
             <div id="raProbabilitiesWrap" class="mt-8"></div>
 
             <h4 class="mt-14">Warnings &amp; Research Caveats</h4>
@@ -898,6 +941,132 @@
           </div>
         </section>
 
+        <!-- PAGE 5B: TASK 4 TEMPORAL MODEL EVALUATION DASHBOARD (OFFLINE ROMP2D ONLY) -->
+        <section id="temporalEvalView" class="page-view" hidden>
+          <article class="card research-demo-hero">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Offline Benchmark · ROMP2D Only · Non-Diagnostic</span>
+                <h3>Research Model Evaluation — MMASD Temporal Benchmark</h3>
+                <p id="teStatusMessage" class="muted small">Open this page to load verified offline Task 4 evaluation artifacts.</p>
+              </div>
+              <div class="research-pill-group">
+                <span class="status-pill pill-warn" id="teAsdStatusPill">ASD Diagnostic: Unavailable</span>
+                <span class="status-pill pill-outline" id="teModalityPill">ROMP2D ≠ MediaPipe</span>
+                <span class="status-pill pill-outline" id="teStatusPill">Loading...</span>
+              </div>
+            </div>
+            <div id="teLoadingRow" class="spinner-row" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Loading verified Task 4 evaluation reports...</span>
+            </div>
+            <div id="temporalEvalFeedback" class="feedback-banner" hidden></div>
+            <div class="actions-bar mt-8" id="teRetryRow" hidden>
+              <button type="button" id="teRetryBtn" class="btn-secondary btn-sm">Retry Loading Artifacts</button>
+            </div>
+          </article>
+
+          <div id="temporalEvalContent" hidden>
+            <!-- A. Research Overview -->
+            <article class="card">
+              <span class="eyebrow">Section A · Dataset &amp; Split Overview</span>
+              <h3>Research Overview</h3>
+              <div id="teOverviewGrid" class="qa-metrics-grid mt-8"></div>
+              <p class="muted small mt-8">
+                Results come strictly from offline derived <strong>MMASD ROMP2D (SMPL-24)</strong> sequences under participant-grouped 3-fold evaluation.
+                They are <strong>not</strong> live MediaPipe predictions, <strong>not</strong> externally validated, and <strong>not</strong> clinical or autism diagnostic metrics.
+              </p>
+            </article>
+
+            <!-- B. Model Comparison -->
+            <article class="card">
+              <span class="eyebrow">Section B · Six Evaluated Models</span>
+              <h3>Model Comparison &amp; Metric Leaders</h3>
+              <p class="muted small">No single model is universally best across every criterion. Each card identifies the leader for that specific metric:</p>
+              <div id="teLeadersGrid" class="qa-metrics-grid mt-8"></div>
+
+              <div class="mt-14">
+                <h4>Performance Comparison Chart (Macro-F1, Balanced Accuracy, Accuracy)</h4>
+                <div class="eval-legend">
+                  <span><i class="legend-swatch te-sw-f1"></i> Macro-F1</span>
+                  <span><i class="legend-swatch te-sw-bal"></i> Balanced Accuracy</span>
+                  <span><i class="legend-swatch te-sw-acc"></i> Accuracy</span>
+                </div>
+                <div id="teComparisonChart" class="mt-8"></div>
+              </div>
+
+              <div class="table-wrap mt-14">
+                <table class="data-table compact-table">
+                  <thead>
+                    <tr>
+                      <th>Model</th>
+                      <th>Macro-F1</th>
+                      <th>Balanced Acc</th>
+                      <th>Weighted F1</th>
+                      <th>Accuracy</th>
+                      <th>Train F1</th>
+                      <th>Gap</th>
+                      <th>Fold Std</th>
+                      <th>Runtime</th>
+                    </tr>
+                  </thead>
+                  <tbody id="teComparisonTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <!-- C. Per-Class Performance -->
+            <article class="card">
+              <span class="eyebrow">Section C · Class-Level F1 &amp; Imbalance</span>
+              <h3>Per-Class F1 Across All Six Models (11 Classes)</h3>
+              <p class="muted small">
+                Restrained slate-to-teal intensity marks higher F1; soft amber highlights weaker F1 (below <code>0.60</code>). Note severe imbalance:
+                <code>drumming_dr</code> has <strong>545 clips (32.2%)</strong> while the remaining 10 classes have <strong>102–130 clips</strong> each.
+              </p>
+              <div id="tePerClassMatrixWrap" class="table-wrap mt-8"></div>
+              <div id="teSacDrCallout" class="te-callout mt-14"></div>
+            </article>
+
+            <!-- D. Confusion Matrix & E. Participant-Level Performance -->
+            <article class="card">
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Sections D &amp; E · Model-Specific Diagnostics</span>
+                  <h3>Confusion Matrix &amp; Anonymized Participant-Level Performance</h3>
+                </div>
+                <div id="teModelTabs" class="eval-model-tabs" role="tablist" aria-label="Select Task 4 model"></div>
+              </div>
+              <p id="teSelectedModelMeta" class="muted small mt-8"></p>
+
+              <h4 class="mt-14">Confusion Matrix (Rows = Actual Class · Columns = Predicted Class)</h4>
+              <div id="teCmWrap" class="table-wrap mt-8"></div>
+
+              <h4 class="mt-14">Anonymized Participant-Level Accuracy Distribution (N=32 · No IDs Exposed)</h4>
+              <div id="teParticipantStatsGrid" class="qa-metrics-grid mt-8"></div>
+              <div id="teParticipantDistChart" class="te-part-chart mt-8"></div>
+              <p class="muted small mt-8">
+                <strong>Why participant-grouped evaluation matters:</strong> keeping every clip from a person in the same fold prevents the model from memorizing individual body proportions or camera setups.
+                Large spread across individuals (<code>min–max</code>) shows that unseen-person generalization varies substantially between participants.
+              </p>
+            </article>
+
+            <!-- F. Research Limitations -->
+            <div class="two-col-grid">
+              <article class="card">
+                <span class="eyebrow">Section F · Research Integrity</span>
+                <h3>Research Limitations</h3>
+                <ul id="teLimitationsList" class="clean-list small"></ul>
+              </article>
+
+              <article class="card">
+                <span class="eyebrow">Section F · Unavailable / Excluded Data</span>
+                <h3>Unavailable Metrics &amp; Separation Notice</h3>
+                <ul id="teUnavailableList" class="clean-list small"></ul>
+              </article>
+            </div>
+          </div>
+        </section>
+
         <!-- PAGE 6: PREVIOUS REPORTS -->
         <section id="reportsView" class="page-view" hidden>
           <article class="card">
@@ -911,6 +1080,23 @@
             </div>
 
             <div id="reportsFeedback" class="feedback-banner" hidden></div>
+
+            <div id="reportsToolbar" class="reports-toolbar" hidden>
+              <input id="reportsSearchInput" type="search" class="reports-search" placeholder="Search by ID, filename, or source..." aria-label="Search reports" />
+              <select id="reportsQaFilter" aria-label="Filter by QA status">
+                <option value="all">All QA Statuses</option>
+                <option value="passed">Passed</option>
+                <option value="warning">Warning</option>
+                <option value="failed">Failed</option>
+              </select>
+              <select id="reportsTypeFilter" aria-label="Filter by input type">
+                <option value="all">All Input Types</option>
+                <option value="video_upload">Video Upload</option>
+                <option value="skeleton_json">Skeleton JSON</option>
+              </select>
+              <span id="reportsCountText" class="muted small reports-count"></span>
+            </div>
+
             <div id="reportsTableWrap" class="table-wrap">
               <p class="muted">Loading saved reports...</p>
             </div>

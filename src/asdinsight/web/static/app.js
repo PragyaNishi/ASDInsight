@@ -7,6 +7,7 @@
     researchView: ["Academic Foundations", "Research & Datasets"],
     researchDemoView: ["Experimental Research", "MMASD Activity Demo"],
     researchEvalView: ["Offline Evaluation", "Research Evaluation"],
+    temporalEvalView: ["Offline ROMP2D Benchmark", "Research Model Evaluation"],
     reportsView: ["Account Archive", "Previous Reports"],
     aboutView: ["Clinical & Ethical Scope", "About ASDInsight"],
     settingsView: ["Preferences & Security", "Settings"],
@@ -22,6 +23,15 @@
   let researchEligibleAnalyses = [];
   let researchEvalData = null;
   let activeEvalModelName = null;
+  let temporalEvalData = null;
+  let activeTemporalModelName = null;
+  let isTemporalEvalLoading = false;
+  let activeUploadXhr = null;
+  let isUploadInFlight = false;
+  let isQaInFlight = false;
+  let previousReportsItems = [];
+  let isReportsLoading = false;
+  const activeDownloads = new Set();
 
   const authPage = document.getElementById("authPage");
   const appShell = document.getElementById("appShell");
@@ -235,6 +245,7 @@
     [
       "resOverviewTable",
       "resStagesList",
+      "resQaChecksWrap",
       "resXaiContent",
       "resGazeContent",
       "resHeadBodyContent",
@@ -250,6 +261,9 @@
     document.getElementById("resOverviewLine").textContent = "—";
     document.getElementById("resSkeletonCaption").textContent = "Upper-body pose coverage";
     document.getElementById("resMlScoreRow").hidden = true;
+    document.getElementById("resQaChecksCard").hidden = true;
+    document.getElementById("resQaSummaryText").textContent = "";
+    hideBanner(document.getElementById("resultsFeedback"));
     document.getElementById("resDownloadPdfBtn").href = "#";
     document.getElementById("resDownloadHtmlBtn").href = "#";
     document.getElementById("resDownloadJsonBtn").href = "#";
@@ -287,6 +301,13 @@
     document.getElementById("dashDatasetCount").textContent = "—";
     document.getElementById("dashModelDetail").textContent = "Sign in to view pipeline status.";
     document.getElementById("dashRecentList").innerHTML = "";
+    previousReportsItems = [];
+    isReportsLoading = false;
+    document.getElementById("reportsToolbar").hidden = true;
+    document.getElementById("reportsSearchInput").value = "";
+    document.getElementById("reportsQaFilter").value = "all";
+    document.getElementById("reportsTypeFilter").value = "all";
+    document.getElementById("reportsCountText").textContent = "";
     document.getElementById("reportsTableWrap").innerHTML = "";
     document.getElementById("datasetsCardsGrid").innerHTML = "";
     document.getElementById("preQaMetricsGrid").innerHTML = "";
@@ -314,6 +335,8 @@
     document.getElementById("raReportSelect").innerHTML = '<option value="">— No analyses loaded —</option>';
     document.getElementById("raAnalysesEmptyState").hidden = true;
     document.getElementById("raSelectedAnalysisPanel").hidden = true;
+    document.getElementById("raSelectedCompatWarning").hidden = true;
+    document.getElementById("raSelectedCompatWarning").textContent = "";
     document.getElementById("raFeatureInspectorBody").innerHTML = "";
     document.getElementById("raFeaturesInput").value = "";
     document.getElementById("raLoadTemplateBtn").disabled = true;
@@ -347,6 +370,37 @@
     document.getElementById("reUnavailableList").innerHTML = "";
     document.getElementById("reLimitationsList").innerHTML = "";
     hideBanner(document.getElementById("researchEvalFeedback"));
+
+    // Clear Task 4 Temporal Model Evaluation dashboard state
+    temporalEvalData = null;
+    activeTemporalModelName = null;
+    isTemporalEvalLoading = false;
+    document.getElementById("teAsdStatusPill").textContent = "ASD Diagnostic: Unavailable";
+    document.getElementById("teStatusPill").textContent = "Signed Out";
+    document.getElementById("teStatusPill").className = "status-pill pill-outline";
+    document.getElementById("teStatusMessage").textContent = "Sign in to load Task 4 evaluation artifacts.";
+    document.getElementById("temporalEvalContent").hidden = true;
+    document.getElementById("teLoadingRow").hidden = true;
+    document.getElementById("teRetryRow").hidden = true;
+    [
+      "teOverviewGrid",
+      "teLeadersGrid",
+      "teComparisonChart",
+      "teComparisonTableBody",
+      "tePerClassMatrixWrap",
+      "teSacDrCallout",
+      "teModelTabs",
+      "teCmWrap",
+      "teParticipantStatsGrid",
+      "teParticipantDistChart",
+      "teLimitationsList",
+      "teUnavailableList",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    });
+    document.getElementById("teSelectedModelMeta").textContent = "";
+    hideBanner(document.getElementById("temporalEvalFeedback"));
 
     hideBanner(document.getElementById("dashboardFeedback"));
     hideBanner(document.getElementById("reportsFeedback"));
@@ -383,7 +437,13 @@
 
   function navigateTo(pageId) {
     document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.page === pageId);
+      const isActive = btn.dataset.page === pageId;
+      btn.classList.toggle("active", isActive);
+      if (isActive) {
+        btn.setAttribute("aria-current", "page");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
     });
     document.querySelectorAll(".page-view").forEach((view) => {
       const match = view.id === pageId;
@@ -394,11 +454,13 @@
     document.getElementById("headerKicker").textContent = kicker;
     document.getElementById("headerTitle").textContent = title;
     sidebar.classList.remove("open");
+    document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", "false");
 
     if (pageId === "dashboardView") loadDashboard();
     if (pageId === "researchView") loadDatasets();
     if (pageId === "researchDemoView") loadResearchDemoPage();
     if (pageId === "researchEvalView") loadResearchEvaluationPage();
+    if (pageId === "temporalEvalView") loadTemporalEvaluationPage();
     if (pageId === "reportsView") loadPreviousReports();
     if (pageId === "settingsView") syncSettingsView();
   }
@@ -416,7 +478,8 @@
   });
 
   document.getElementById("mobileMenuBtn").addEventListener("click", () => {
-    sidebar.classList.toggle("open");
+    const isOpen = sidebar.classList.toggle("open");
+    document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", String(isOpen));
   });
 
   async function enterAuthenticatedApp(user) {
@@ -513,6 +576,12 @@
   document.getElementById("raTabSaved").addEventListener("click", () => setResearchDemoMode("saved"));
   document.getElementById("raTabJson").addEventListener("click", () => setResearchDemoMode("json"));
 
+  function isAnalysisDomainCompatible(item) {
+    // Live MediaPipe video_upload outputs differ from MMASD ROMP 2D training preprocessing
+    // (auto torso-length vs shoulder_width, 15 FPS vs assumed 30 FPS, active face/iris vs 0.0).
+    return Boolean(item && item.eligible && item.input_type !== "video_upload");
+  }
+
   function updateResearchPredictButtonState() {
     const btn = document.getElementById("raPredictBtn");
     if (!researchActivityStatus || !researchActivityStatus.available) {
@@ -522,7 +591,7 @@
     if (researchDemoMode === "saved") {
       const selId = document.getElementById("raReportSelect").value;
       const item = researchEligibleAnalyses.find((a) => a.analysis_id === selId);
-      btn.disabled = !(item && item.eligible);
+      btn.disabled = !isAnalysisDomainCompatible(item);
     } else {
       btn.disabled = false;
     }
@@ -540,6 +609,12 @@
     await loadResearchActivityStatus();
     if (researchActivityStatus && researchActivityStatus.available) {
       await loadResearchEligibleAnalyses();
+    } else {
+      const sel = document.getElementById("raReportSelect");
+      if (sel) sel.innerHTML = '<option value="">— Research model unavailable —</option>';
+      document.getElementById("raAnalysesEmptyState").hidden = true;
+      document.getElementById("raSelectedAnalysisPanel").hidden = true;
+      updateResearchPredictButtonState();
     }
   }
 
@@ -660,9 +735,11 @@
       emptyBox.hidden = true;
       const prev = sel.value;
       sel.innerHTML = researchEligibleAnalyses.map((item) => {
-        const tag = item.eligible
-          ? (item.will_use_median_imputation ? "Eligible · Imputed" : "Eligible")
-          : "Ineligible";
+        const tag = item.input_type === "video_upload"
+          ? "Incompatible · MediaPipe ≠ ROMP 2D"
+          : (item.eligible
+            ? (item.will_use_median_imputation ? "Eligible · Imputed" : "Eligible")
+            : "Ineligible");
         const label = `${item.source_filename || item.analysis_id} [${tag} · ${item.finite_feature_count}/${item.expected_feature_count}]`;
         return `<option value="${esc(item.analysis_id)}">${esc(label)}</option>`;
       }).join("");
@@ -691,15 +768,41 @@
     document.getElementById("raSelectedTitle").textContent =
       `Feature Check: ${item.source_filename || item.analysis_id}`;
     const pill = document.getElementById("raSelectedEligibilityPill");
-    if (item.eligible && !item.will_use_median_imputation) {
+    const compatWarn = document.getElementById("raSelectedCompatWarning");
+    const feats = item.available_features || {};
+    const hasActiveFaceIris =
+      (Number(feats.gaze_head__valid_face_frame_ratio || 0) > 0) ||
+      (Number(feats.gaze_head__iris_available_ratio || 0) > 0);
+    if (item.input_type === "video_upload") {
+      pill.textContent = "Incompatible Domain (MediaPipe ≠ ROMP 2D)";
+      pill.className = "status-pill pill-danger";
+      compatWarn.textContent =
+        "Prediction blocked: this live video_upload used MediaPipe (auto torso-length normalization, 15 FPS subsampled, Pose 33 landmarks" +
+        (hasActiveFaceIris ? ", active face/iris ratios" : "") +
+        "), which is NOT interchangeable with the MMASD ROMP 2D training distribution (shoulder_width, assumed 30 FPS, zero face/iris/audio). " +
+        "No compatible MediaPipe-native model is trained yet.";
+      compatWarn.hidden = false;
+    } else if (item.eligible && !item.will_use_median_imputation) {
       pill.textContent = "Eligible (Complete)";
       pill.className = "status-pill pill-seafoam";
+      compatWarn.hidden = !hasActiveFaceIris;
+      if (hasActiveFaceIris) {
+        compatWarn.textContent =
+          "Domain caution: this skeleton input includes non-zero face/iris ratios, whereas all 110 MMASD ROMP 2D training clips had 0.0 for face/iris/audio features.";
+      }
     } else if (item.eligible) {
       pill.textContent = `Eligible (${item.missing_feature_count} Imputed)`;
       pill.className = "status-pill pill-warn";
+      compatWarn.hidden = !hasActiveFaceIris;
+      if (hasActiveFaceIris) {
+        compatWarn.textContent =
+          "Domain caution: this skeleton input includes non-zero face/iris ratios, whereas all 110 MMASD ROMP 2D training clips had 0.0 for face/iris/audio features.";
+      }
     } else {
       pill.textContent = "Ineligible";
       pill.className = "status-pill pill-danger";
+      compatWarn.hidden = true;
+      compatWarn.textContent = "";
     }
     document.getElementById("raSelectedReason").textContent = item.eligibility_reason;
 
@@ -761,6 +864,13 @@
         showBanner(fb, `Selected analysis is not eligible: ${item.eligibility_reason}`);
         return;
       }
+      if (!isAnalysisDomainCompatible(item)) {
+        showBanner(
+          fb,
+          "Prediction blocked: live MediaPipe video_upload analyses are incompatible with the MMASD ROMP 2D research model (normalization, FPS, and modality mismatch)."
+        );
+        return;
+      }
       payload = { analysis_id: selectedReportId };
     } else {
       const rawJson = document.getElementById("raFeaturesInput").value.trim();
@@ -820,7 +930,7 @@
 
     const metaChips = [
       ["Predicted Activity (Est.)", pred.predicted_class_label],
-      ["Model Probability", Number(pred.top_probability).toFixed(4)],
+      ["Uncalibrated Probability (Not Confidence)", Number(pred.top_probability).toFixed(4)],
       ["Input Quality", `${iq.finite_feature_count}/${iq.expected_feature_count} finite (${iq.quality_status})`],
       ["Missing / Imputed", `${iq.missing_feature_count} / ${iq.imputed_feature_count}`],
       ["Provenance", `${prov.dataset_source} · ${prov.model_version}`],
@@ -1128,7 +1238,32 @@
 
   // ---------------- VIDEO UPLOAD, QA & STAGE PROGRESS ----------------
 
+  function setUploadControlsBusy(busy) {
+    const removeBtn = document.getElementById("removeVideoBtn");
+    videoFileInput.disabled = busy;
+    if (removeBtn) removeBtn.disabled = busy;
+    quickQaBtn.disabled = busy || !selectedVideoFile;
+    startAnalysisBtn.disabled = busy || !selectedVideoFile;
+  }
+
+  function setProgressBar(pct, mode = "upload") {
+    const wrap = document.getElementById("uploadProgressWrap");
+    const bar = document.getElementById("uploadProgressBar");
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    wrap.setAttribute("aria-valuenow", String(clamped));
+    bar.style.width = `${clamped}%`;
+    bar.classList.remove("is-processing", "is-error");
+    if (mode === "processing") bar.classList.add("is-processing");
+    if (mode === "error") bar.classList.add("is-error");
+  }
+
   function clearSelectedVideo() {
+    if (activeUploadXhr) {
+      activeUploadXhr.abort();
+      activeUploadXhr = null;
+    }
+    isUploadInFlight = false;
+    isQaInFlight = false;
     selectedVideoFile = null;
     videoFileInput.value = "";
     if (previewObjectUrl) {
@@ -1138,16 +1273,30 @@
     videoPreviewPlayer.removeAttribute("src");
     videoPreviewPlayer.load();
     selectedVideoPanel.hidden = true;
+    document.getElementById("preQaLoadingRow").hidden = true;
     preQaResultBox.hidden = true;
-    quickQaBtn.disabled = true;
-    startAnalysisBtn.disabled = true;
+    document.getElementById("preQaSummaryText").textContent = "";
+    document.getElementById("preQaChecksWrap").innerHTML = "";
+    document.getElementById("preQaChecksWrap").hidden = true;
+    processingStepperBox.hidden = true;
+    document.getElementById("processingActionsRow").hidden = true;
+    document.getElementById("cancelUploadBtn").hidden = true;
+    document.getElementById("retryAnalysisBtn").hidden = true;
+    document.getElementById("replaceAfterErrorBtn").hidden = true;
+    setProgressBar(0, "upload");
+    setUploadControlsBusy(false);
     hideBanner(videoUploadFeedback);
   }
 
   function handleVideoSelection(file) {
+    if (isUploadInFlight || isQaInFlight) return;
     hideBanner(videoUploadFeedback);
+    document.getElementById("preQaLoadingRow").hidden = true;
     preQaResultBox.hidden = true;
+    document.getElementById("preQaChecksWrap").hidden = true;
     processingStepperBox.hidden = true;
+    document.getElementById("processingActionsRow").hidden = true;
+    setProgressBar(0, "upload");
     if (!file) {
       clearSelectedVideo();
       return;
@@ -1206,10 +1355,108 @@
     }
   });
 
+  const QA_CHECK_LABELS = {
+    video_duration: "Video Duration",
+    min_resolution: "Resolution",
+    min_fps: "Frame Rate (FPS)",
+    frame_decode_integrity: "Frame Decode Integrity",
+    brightness: "Brightness / Lighting",
+    sharpness_blur: "Sharpness / Focus",
+    landmark_coverage: "Landmark Coverage",
+    subject_coverage: "Subject Coverage",
+    face_coverage: "Face Coverage",
+    pose_coverage: "Pose Coverage",
+    consecutive_missing_frames: "Continuous Tracking",
+  };
+
+  function formatQaCheckLabel(name) {
+    return QA_CHECK_LABELS[name] || prettyName(name);
+  }
+
+  function qaRemediationHint(check) {
+    if (check.passed && check.severity !== "warning") return "";
+    const hints = {
+      video_duration: "Record or trim the clip to stay within the allowed duration range (typically 10–180 s).",
+      min_resolution: "Use a higher-resolution camera or avoid heavy messaging-app compression.",
+      min_fps: "Record at 15–30 FPS for reliable movement timing.",
+      frame_decode_integrity: "Re-export the file as standard H.264 MP4; some frames could not be read cleanly.",
+      brightness: "Adjust room lighting so the subject is evenly lit without harsh backlight or overexposure.",
+      sharpness_blur: "Stabilize the camera on a tripod, avoid fast panning, and keep the lens in focus.",
+      subject_coverage: "Keep the subject fully inside the camera frame throughout the recording.",
+      face_coverage: "Position the camera near eye level so the face stays clearly visible when looking forward.",
+      pose_coverage: "Step back slightly so shoulders, elbows, wrists, and hips remain visible.",
+      consecutive_missing_frames: "Avoid long occlusions or the subject leaving the frame for extended periods.",
+    };
+    return hints[check.name] || "Review this video condition before relying on downstream indicators.";
+  }
+
+  function renderQaChecksTable(containerEl, checks) {
+    if (!containerEl) return;
+    if (!Array.isArray(checks) || !checks.length) {
+      containerEl.innerHTML = "";
+      containerEl.hidden = true;
+      return;
+    }
+    const rowsHtml = checks.map((chk) => {
+      const isFail = !chk.passed && chk.severity === "error";
+      const isWarn = chk.severity === "warning" || (!chk.passed && chk.severity !== "error");
+      const rowCls = isFail ? "qa-row-fail" : (isWarn ? "qa-row-warn" : "");
+      const pillCls = isFail ? "pill-danger" : (isWarn ? "pill-warn" : "pill-seafoam");
+      const pillTxt = isFail ? "FAIL" : (isWarn ? "WARN" : "PASS");
+      const measured = chk.measured_value === null || chk.measured_value === undefined
+        ? "—"
+        : String(chk.measured_value);
+      const thresh = chk.threshold || "—";
+      const hint = qaRemediationHint(chk);
+      return `
+        <tr class="${rowCls}">
+          <td><strong>${esc(formatQaCheckLabel(chk.name))}</strong></td>
+          <td><span class="status-pill ${pillCls}">${pillTxt}</span></td>
+          <td><code>${esc(measured)}</code></td>
+          <td><code>${esc(thresh)}</code></td>
+          <td>
+            <div>${esc(chk.message)}</div>
+            ${hint ? `<div class="qa-remediation">Suggested fix: ${esc(hint)}</div>` : ""}
+          </td>
+        </tr>`;
+    }).join("");
+    containerEl.innerHTML = `
+      <table class="data-table qa-checks-table">
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Status</th>
+            <th>Measured</th>
+            <th>Expected</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+    containerEl.hidden = false;
+  }
+
+  function qaSummarySentence(qa) {
+    const checks = Array.isArray(qa.checks) ? qa.checks : [];
+    const failedCount = checks.filter((c) => !c.passed && c.severity === "error").length;
+    const warnCount = checks.filter((c) => c.severity === "warning").length;
+    if (!qa.passed) {
+      return `Failed ${failedCount || qa.failure_reasons.length || 1} required quality check${failedCount === 1 ? "" : "s"}. Review the highlighted rows below before running full analysis.`;
+    }
+    if (warnCount > 0 || qa.status === "warning") {
+      return `Passed required checks with ${warnCount || qa.warnings.length || 1} warning${warnCount === 1 ? "" : "s"}. You can continue, though indicator reliability may be reduced.`;
+    }
+    return `All ${checks.length} evaluated technical checks passed. Ready for behavioral landmark extraction.`;
+  }
+
   quickQaBtn.addEventListener("click", async () => {
-    if (!selectedVideoFile) return;
+    if (!selectedVideoFile || isQaInFlight || isUploadInFlight) return;
+    isQaInFlight = true;
     hideBanner(videoUploadFeedback);
-    quickQaBtn.disabled = true;
+    preQaResultBox.hidden = true;
+    const loadingRow = document.getElementById("preQaLoadingRow");
+    loadingRow.hidden = false;
+    setUploadControlsBusy(true);
     quickQaBtn.textContent = "Checking Quality...";
     try {
       const fd = new FormData();
@@ -1224,7 +1471,9 @@
         showBanner(videoUploadFeedback, `Quality check failed: ${err.message}`);
       }
     } finally {
-      quickQaBtn.disabled = false;
+      isQaInFlight = false;
+      loadingRow.hidden = true;
+      setUploadControlsBusy(false);
       quickQaBtn.textContent = "Run Video Quality Check";
     }
   });
@@ -1233,14 +1482,26 @@
     preQaResultBox.hidden = false;
     const qa = qaRes.qa_report;
     const badge = document.getElementById("preQaStatusBadge");
-    badge.textContent = qa.passed ? `QA ${qa.status.toUpperCase()}` : "QA FAILED — UPLOAD ANOTHER CLIP";
-    badge.className = `status-pill ${qa.passed ? "pill-seafoam" : "pill-danger"}`;
+    if (!qa.passed) {
+      badge.textContent = "QA FAILED — REVIEW CHECKS";
+      badge.className = "status-pill pill-danger";
+    } else if (qa.status === "warning") {
+      badge.textContent = "QA PASSED WITH WARNINGS";
+      badge.className = "status-pill pill-warn";
+    } else {
+      badge.textContent = "QA PASSED";
+      badge.className = "status-pill pill-seafoam";
+    }
+
+    document.getElementById("preQaSummaryText").textContent = qaSummarySentence(qa);
 
     const vm = qaRes.video_metadata;
     const chips = [
       ["Resolution", vm ? `${vm.width}x${vm.height}` : "Unreadable"],
       ["Duration", vm ? `${vm.duration_sec.toFixed(1)}s` : "Unreadable"],
       ["FPS", vm ? vm.fps.toFixed(1) : "N/A"],
+      ["Frames / Codec", vm ? `${vm.frame_count} · ${vm.codec || "Unknown"}` : "N/A"],
+      ["File Size", vm ? `${(vm.file_size_bytes / (1024 * 1024)).toFixed(2)} MB` : "N/A"],
       ["Brightness Mean", fmtNum(qa.brightness_mean, 1)],
       ["Blur Variance", fmtNum(qa.blur_score, 1)],
       ["Temp Video Wiped", qaRes.privacy.raw_media_deleted ? "Yes" : "Pending"],
@@ -1249,11 +1510,16 @@
       .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
       .join("");
 
+    renderQaChecksTable(document.getElementById("preQaChecksWrap"), qa.checks || []);
+
     const warnEl = document.getElementById("preQaWarningsList");
-    const msgs = qaRes.warnings || [];
+    const msgs = (qaRes.warnings || []).filter(
+      (m) => !(qa.checks || []).some((c) => c.message === m)
+    );
     warnEl.innerHTML = msgs.length
       ? msgs.map((m) => `<li>${esc(m)}</li>`).join("")
-      : "<li>Technical video quality checks passed. Proceed to full behavioral landmark analysis for face/pose visibility checks.</li>";
+      : "";
+    warnEl.hidden = msgs.length === 0;
   }
 
   function renderActualStages(stages) {
@@ -1271,6 +1537,7 @@
   function uploadVideoWithProgress(formData) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
+      activeUploadXhr = xhr;
       xhr.open("POST", "/api/v1/analyze/video");
       xhr.withCredentials = true;
       const csrf = getCookie("asdinsight_csrf");
@@ -1279,23 +1546,42 @@
       const badge = document.getElementById("uploadPctBadge");
       const statusNote = document.getElementById("processingStatusNote");
       const spinnerRow = document.getElementById("processingSpinnerRow");
+      const cancelBtn = document.getElementById("cancelUploadBtn");
 
       xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) {
+        if (ev.lengthComputable && ev.total > 0) {
           const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
-          badge.textContent = pct < 100 ? `${pct}% uploaded` : "Processing on server";
           if (pct < 100) {
+            badge.textContent = `${pct}% uploaded`;
+            badge.className = "status-pill pill-seafoam";
+            setProgressBar(pct, "upload");
             statusNote.textContent = `Uploading video bytes (${pct}%)...`;
             spinnerRow.hidden = true;
+            cancelBtn.hidden = false;
           } else {
-            statusNote.textContent = "Upload finished. Awaiting real backend pipeline completion...";
+            badge.textContent = "Upload complete · Analyzing";
+            badge.className = "status-pill pill-outline";
+            setProgressBar(100, "processing");
+            statusNote.textContent = "Upload finished. Running OpenCV QA, MediaPipe landmark extraction, and feature extraction on server...";
             spinnerRow.hidden = false;
+            cancelBtn.hidden = true;
           }
         }
       };
 
+      xhr.upload.onload = () => {
+        badge.textContent = "Upload complete · Analyzing";
+        badge.className = "status-pill pill-outline";
+        setProgressBar(100, "processing");
+        statusNote.textContent = "Upload finished. Running OpenCV QA, MediaPipe landmark extraction, and feature extraction on server...";
+        spinnerRow.hidden = false;
+        cancelBtn.hidden = true;
+      };
+
       xhr.onload = () => {
+        activeUploadXhr = null;
         spinnerRow.hidden = true;
+        cancelBtn.hidden = true;
         let parsed = {};
         try {
           parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
@@ -1312,28 +1598,46 @@
       };
 
       xhr.onerror = () => {
+        activeUploadXhr = null;
         spinnerRow.hidden = true;
+        cancelBtn.hidden = true;
         reject(new Error("Network error while communicating with analysis backend."));
+      };
+
+      xhr.onabort = () => {
+        activeUploadXhr = null;
+        spinnerRow.hidden = true;
+        cancelBtn.hidden = true;
+        const err = new Error("Upload cancelled by user.");
+        err.aborted = true;
+        reject(err);
       };
 
       xhr.send(formData);
     });
   }
 
-  document.getElementById("videoUploadForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!selectedVideoFile) {
-      showBanner(videoUploadFeedback, "Please select a video clip first.");
+  async function startVideoAnalysisSubmit() {
+    if (!selectedVideoFile || isUploadInFlight || isQaInFlight) {
+      if (!selectedVideoFile) showBanner(videoUploadFeedback, "Please select a video clip first.");
       return;
     }
+    isUploadInFlight = true;
     hideBanner(videoUploadFeedback);
     processingStepperBox.hidden = false;
     document.getElementById("processingStageList").innerHTML = "";
     document.getElementById("processingStatusNote").textContent = "Starting upload...";
     document.getElementById("processingSpinnerRow").hidden = true;
-    document.getElementById("uploadPctBadge").textContent = "0%";
-    quickQaBtn.disabled = true;
-    startAnalysisBtn.disabled = true;
+    const badge = document.getElementById("uploadPctBadge");
+    badge.textContent = "0%";
+    badge.className = "status-pill pill-seafoam";
+    setProgressBar(0, "upload");
+    document.getElementById("processingActionsRow").hidden = false;
+    document.getElementById("cancelUploadBtn").hidden = false;
+    document.getElementById("retryAnalysisBtn").hidden = true;
+    document.getElementById("replaceAfterErrorBtn").hidden = true;
+    setUploadControlsBusy(true);
+    startAnalysisBtn.textContent = "Analyzing...";
 
     try {
       const fd = new FormData();
@@ -1344,19 +1648,53 @@
       const result = await uploadVideoWithProgress(fd);
       document.getElementById("processingStatusNote").textContent = "Backend pipeline completed. Actual stage outcomes:";
       renderActualStages(result.processing_stages || []);
-      document.getElementById("uploadPctBadge").textContent = "Completed";
+      badge.textContent = "Completed";
+      badge.className = "status-pill pill-seafoam";
+      setProgressBar(100, "upload");
+      document.getElementById("processingActionsRow").hidden = true;
       renderAnalysisResult(result);
       navigateTo("resultsView");
     } catch (err) {
       if (handleAuthExpired(err)) return;
       document.getElementById("processingSpinnerRow").hidden = true;
-      document.getElementById("processingStatusNote").textContent = "Processing did not complete.";
-      document.getElementById("uploadPctBadge").textContent = "Failed";
-      showBanner(videoUploadFeedback, `Analysis failed cleanly: ${err.message}`);
+      document.getElementById("cancelUploadBtn").hidden = true;
+      document.getElementById("processingActionsRow").hidden = false;
+      document.getElementById("retryAnalysisBtn").hidden = !selectedVideoFile;
+      document.getElementById("replaceAfterErrorBtn").hidden = false;
+      if (err && err.aborted) {
+        document.getElementById("processingStatusNote").textContent = "Upload cancelled before completion.";
+        badge.textContent = "Cancelled";
+        badge.className = "status-pill pill-warn";
+        setProgressBar(0, "upload");
+        showBanner(videoUploadFeedback, "Upload cancelled. You can retry with this clip or choose another video.");
+      } else {
+        document.getElementById("processingStatusNote").textContent = "Processing did not complete.";
+        badge.textContent = "Failed";
+        badge.className = "status-pill pill-danger";
+        setProgressBar(100, "error");
+        showBanner(videoUploadFeedback, `Analysis failed cleanly: ${err.message}`);
+      }
     } finally {
-      quickQaBtn.disabled = !selectedVideoFile;
-      startAnalysisBtn.disabled = !selectedVideoFile;
+      isUploadInFlight = false;
+      setUploadControlsBusy(false);
+      startAnalysisBtn.textContent = "Start Behavioral Analysis";
     }
+  }
+
+  document.getElementById("videoUploadForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    startVideoAnalysisSubmit();
+  });
+
+  document.getElementById("cancelUploadBtn").addEventListener("click", () => {
+    if (activeUploadXhr) activeUploadXhr.abort();
+  });
+  document.getElementById("retryAnalysisBtn").addEventListener("click", () => {
+    startVideoAnalysisSubmit();
+  });
+  document.getElementById("replaceAfterErrorBtn").addEventListener("click", () => {
+    clearSelectedVideo();
+    videoFileInput.click();
   });
 
   // ---------------- ADVANCED SKELETON JSON ----------------
@@ -1540,6 +1878,20 @@
       .map(([k, v]) => `<div class="kv-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`)
       .join("");
 
+    // Section A.1: Individual QA check breakdown (video uploads)
+    const resQaCard = document.getElementById("resQaChecksCard");
+    if (qa && Array.isArray(qa.checks) && qa.checks.length) {
+      const qaPill = document.getElementById("resQaStatusPill");
+      qaPill.textContent = !qa.passed ? "QA FAILED" : (qa.status === "warning" ? "QA WARNING" : "QA PASSED");
+      qaPill.className = `status-pill ${!qa.passed ? "pill-danger" : (qa.status === "warning" ? "pill-warn" : "pill-seafoam")}`;
+      document.getElementById("resQaSummaryText").textContent = qaSummarySentence(qa);
+      renderQaChecksTable(document.getElementById("resQaChecksWrap"), qa.checks);
+      resQaCard.hidden = false;
+    } else {
+      resQaCard.hidden = true;
+      document.getElementById("resQaChecksWrap").innerHTML = "";
+    }
+
     // Stages telemetry
     const stagesEl = document.getElementById("resStagesList");
     stagesEl.innerHTML = (data.processing_stages || []).length
@@ -1683,6 +2035,77 @@
       : "<li class='muted'>No pipeline warnings raised.</li>";
   }
 
+  async function downloadReportWithFeedback(url, fallbackName, triggerEl, feedbackEl) {
+    if (!url || url === "#" || activeDownloads.has(url)) return;
+    if (feedbackEl) hideBanner(feedbackEl);
+    activeDownloads.add(url);
+    const prevText = triggerEl ? triggerEl.textContent : "";
+    if (triggerEl) {
+      triggerEl.classList.add("is-downloading");
+      triggerEl.setAttribute("aria-busy", "true");
+      triggerEl.textContent = "Downloading...";
+    }
+    try {
+      const res = await fetch(url, { credentials: "same-origin" });
+      if (!res.ok) {
+        let msg = `Download failed (HTTP ${res.status}).`;
+        try {
+          const data = await res.json();
+          if (data && data.detail) msg = data.detail;
+        } catch {
+          // non-JSON error body
+        }
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+      const cd = res.headers.get("Content-Disposition") || "";
+      const match = cd.match(/filename="([^"]+)"/i);
+      const filename = match ? match[1] : fallbackName;
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+    } catch (err) {
+      if (!handleAuthExpired(err) && feedbackEl) {
+        showBanner(feedbackEl, `Could not download report: ${err.message}`);
+      }
+    } finally {
+      activeDownloads.delete(url);
+      if (triggerEl) {
+        triggerEl.classList.remove("is-downloading");
+        triggerEl.removeAttribute("aria-busy");
+        triggerEl.textContent = prevText;
+      }
+    }
+  }
+
+  ["resDownloadPdfBtn", "resDownloadHtmlBtn", "resDownloadJsonBtn"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("click", (e) => {
+      const url = el.getAttribute("href");
+      if (!url || url === "#") {
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      const ext = id.includes("Pdf") ? "pdf" : (id.includes("Html") ? "html" : "json");
+      const aid = currentResult ? currentResult.analysis_id : "report";
+      downloadReportWithFeedback(
+        url,
+        `asdinsight_report_${aid}.${ext}`,
+        el,
+        document.getElementById("resultsFeedback")
+      );
+    });
+  });
+
   async function openReportById(analysisId, feedbackEl = null) {
     const targetFb = feedbackEl || document.getElementById("reportsFeedback");
     if (targetFb) hideBanner(targetFb);
@@ -1743,77 +2166,171 @@
     }
   }
 
-  async function loadPreviousReports() {
+  function renderFilteredReports() {
     const wrap = document.getElementById("reportsTableWrap");
     const fb = document.getElementById("reportsFeedback");
+    const toolbar = document.getElementById("reportsToolbar");
+    const countEl = document.getElementById("reportsCountText");
+
+    if (!previousReportsItems.length) {
+      toolbar.hidden = true;
+      countEl.textContent = "";
+      wrap.innerHTML = `
+        <div class="reports-state-box">
+          <p class="muted">No previous analyses are saved under this account yet.</p>
+          <button type="button" class="btn-primary btn-sm" id="reportsEmptyStartBtn">Start Video Analysis</button>
+        </div>
+      `;
+      document.getElementById("reportsEmptyStartBtn").addEventListener("click", () => {
+        navigateTo("videoAnalysisView");
+      });
+      return;
+    }
+
+    toolbar.hidden = false;
+    const q = document.getElementById("reportsSearchInput").value.trim().toLowerCase();
+    const qaFilter = document.getElementById("reportsQaFilter").value;
+    const typeFilter = document.getElementById("reportsTypeFilter").value;
+
+    const filtered = previousReportsItems.filter((r) => {
+      if (qaFilter !== "all" && String(r.qa_status).toLowerCase() !== qaFilter) return false;
+      if (typeFilter !== "all" && r.input_type !== typeFilter) return false;
+      if (q) {
+        const hay = `${r.analysis_id} ${r.source_filename || ""} ${r.input_type}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    countEl.textContent = `Showing ${filtered.length} of ${previousReportsItems.length} report${previousReportsItems.length === 1 ? "" : "s"}`;
+
+    if (!filtered.length) {
+      wrap.innerHTML = `
+        <div class="reports-state-box">
+          <p class="muted">No reports match your current search or filters.</p>
+          <button type="button" class="btn-secondary btn-sm" id="reportsClearFiltersBtn">Clear Filters</button>
+        </div>
+      `;
+      document.getElementById("reportsClearFiltersBtn").addEventListener("click", () => {
+        document.getElementById("reportsSearchInput").value = "";
+        document.getElementById("reportsQaFilter").value = "all";
+        document.getElementById("reportsTypeFilter").value = "all";
+        renderFilteredReports();
+      });
+      return;
+    }
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Analysis ID</th>
+            <th>Source</th>
+            <th>Date (UTC)</th>
+            <th>QA Status</th>
+            <th>Tier / ML</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filtered.map((r) => {
+            const aidEnc = encodeURIComponent(r.analysis_id);
+            const qaLower = String(r.qa_status).toLowerCase();
+            const qaPill = qaLower === "passed" ? "pill-seafoam" : (qaLower === "warning" ? "pill-warn" : "pill-danger");
+            return `
+            <tr>
+              <td><code>${esc(r.analysis_id)}</code></td>
+              <td>${esc(r.source_filename || r.input_type)}</td>
+              <td>${esc(r.created_at_utc.slice(0, 19).replace("T", " "))}</td>
+              <td><span class="status-pill ${qaPill}">${esc(r.qa_status)}</span></td>
+              <td>${esc(r.indicator_tier)}</td>
+              <td>
+                <div class="report-actions-cell">
+                  <button type="button" class="btn-secondary btn-sm view-rep-btn" data-id="${esc(r.analysis_id)}">View</button>
+                  <a class="btn-secondary btn-sm dl-rep-link" href="/api/v1/reports/${aidEnc}/pdf" data-id="${esc(r.analysis_id)}" data-ext="pdf" download>PDF</a>
+                  <a class="btn-secondary btn-sm dl-rep-link" href="/api/v1/reports/${aidEnc}/html" data-id="${esc(r.analysis_id)}" data-ext="html" download>HTML</a>
+                  <button type="button" class="btn-danger-outline btn-sm del-rep-btn" data-id="${esc(r.analysis_id)}">Delete</button>
+                </div>
+              </td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    `;
+    wrap.querySelectorAll(".view-rep-btn").forEach((b) => {
+      b.addEventListener("click", () => openReportById(b.dataset.id, fb));
+    });
+    wrap.querySelectorAll(".dl-rep-link").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        downloadReportWithFeedback(
+          a.getAttribute("href"),
+          `asdinsight_report_${a.dataset.id}.${a.dataset.ext}`,
+          a,
+          fb
+        );
+      });
+    });
+    wrap.querySelectorAll(".del-rep-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        hideBanner(fb);
+        try {
+          const deletedId = b.dataset.id;
+          await apiJson(`/api/v1/reports/${encodeURIComponent(deletedId)}`, { method: "DELETE" });
+          if (currentResult && currentResult.analysis_id === deletedId) {
+            clearResultsViewDom();
+          }
+          showBanner(fb, `Deleted report '${deletedId}'.`, false);
+          await loadPreviousReports();
+          await loadDashboard();
+        } catch (err) {
+          if (handleAuthExpired(err)) return;
+          b.disabled = false;
+          showBanner(fb, `Could not delete report: ${err.message}`);
+        }
+      });
+    });
+  }
+
+  async function loadPreviousReports() {
+    if (isReportsLoading) return;
+    isReportsLoading = true;
+    const wrap = document.getElementById("reportsTableWrap");
+    const fb = document.getElementById("reportsFeedback");
+    const refreshBtn = document.getElementById("refreshReportsBtn");
     hideBanner(fb);
+    refreshBtn.disabled = true;
+    wrap.innerHTML = `
+      <div class="spinner-row">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading saved reports...</span>
+      </div>
+    `;
     try {
       const items = await apiJson("/api/v1/reports");
-      if (!items.length) {
-        wrap.innerHTML = "<p class='muted'>No previous analyses saved under this account yet.</p>";
-        return;
-      }
-      wrap.innerHTML = `
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Analysis ID</th>
-              <th>Source</th>
-              <th>Date (UTC)</th>
-              <th>QA Status</th>
-              <th>Tier / ML</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map((r) => `
-              <tr>
-                <td><code>${esc(r.analysis_id)}</code></td>
-                <td>${esc(r.source_filename || r.input_type)}</td>
-                <td>${esc(r.created_at_utc.slice(0, 19).replace("T", " "))}</td>
-                <td>${esc(r.qa_status)}</td>
-                <td>${esc(r.indicator_tier)}</td>
-                <td>
-                  <button type="button" class="btn-secondary btn-sm view-rep-btn" data-id="${esc(r.analysis_id)}">View</button>
-                  <a class="btn-secondary btn-sm" href="/api/v1/reports/${encodeURIComponent(r.analysis_id)}/pdf" download>PDF</a>
-                  <button type="button" class="btn-danger-outline btn-sm del-rep-btn" data-id="${esc(r.analysis_id)}">Delete</button>
-                </td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>
-      `;
-      wrap.querySelectorAll(".view-rep-btn").forEach((b) => {
-        b.addEventListener("click", () => openReportById(b.dataset.id, fb));
-      });
-      wrap.querySelectorAll(".del-rep-btn").forEach((b) => {
-        b.addEventListener("click", async () => {
-          b.disabled = true;
-          hideBanner(fb);
-          try {
-            const deletedId = b.dataset.id;
-            await apiJson(`/api/v1/reports/${encodeURIComponent(deletedId)}`, { method: "DELETE" });
-            if (currentResult && currentResult.analysis_id === deletedId) {
-              clearResultsViewDom();
-            }
-            showBanner(fb, `Deleted report '${deletedId}'.`, false);
-            await loadPreviousReports();
-            await loadDashboard();
-          } catch (err) {
-            if (handleAuthExpired(err)) return;
-            b.disabled = false;
-            showBanner(fb, `Could not delete report: ${err.message}`);
-          }
-        });
-      });
+      previousReportsItems = Array.isArray(items) ? items : [];
+      renderFilteredReports();
     } catch (err) {
-      if (!handleAuthExpired(err)) {
-        wrap.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
-      }
+      if (handleAuthExpired(err)) return;
+      document.getElementById("reportsToolbar").hidden = true;
+      wrap.innerHTML = `
+        <div class="reports-state-box">
+          <p class="muted">Could not load saved reports: ${esc(err.message)}</p>
+          <button type="button" class="btn-secondary btn-sm" id="reportsRetryBtn">Retry</button>
+        </div>
+      `;
+      document.getElementById("reportsRetryBtn").addEventListener("click", loadPreviousReports);
+    } finally {
+      isReportsLoading = false;
+      refreshBtn.disabled = false;
     }
   }
 
   document.getElementById("refreshReportsBtn").addEventListener("click", loadPreviousReports);
+  document.getElementById("reportsSearchInput").addEventListener("input", renderFilteredReports);
+  document.getElementById("reportsQaFilter").addEventListener("change", renderFilteredReports);
+  document.getElementById("reportsTypeFilter").addEventListener("change", renderFilteredReports);
 
   // ---------------- SETTINGS ----------------
 
@@ -1854,6 +2371,271 @@
       }
     }
   });
+
+  // ---------------- TASK 8: TEMPORAL MODEL EVALUATION (TASK 4 ROMP2D ONLY) ----------------
+
+  function shortClassLabel(cls) {
+    const map = {
+      arm_swing_as: "Arm Swing",
+      body_swing_bs: "Body Swing",
+      chest_expansion_ce: "Chest Exp.",
+      drumming_dr: "Drumming",
+      frog_pose_fg: "Frog Pose",
+      maracas_forward_shaking_mfs: "Maracas Fwd",
+      maracas_shaking_ms: "Maracas Side",
+      sing_and_clap_sac: "Sing & Clap",
+      squat_sq: "Squat",
+      tree_pose_tr: "Tree Pose",
+      twist_pose_tw: "Twist Pose",
+    };
+    return map[cls] || prettyName(cls);
+  }
+
+  function f1CellStyle(v) {
+    if (v < 0.60) return "background:#FDF1DC;color:#7A4E0B;font-weight:700;";
+    if (v < 0.72) return "background:#F2F6F5;color:#274449;";
+    if (v < 0.82) return "background:#DCEBE4;color:#164E56;font-weight:600;";
+    return "background:#164E56;color:#FFFFFF;font-weight:600;";
+  }
+
+  function renderTemporalModelDetails(modelName) {
+    if (!temporalEvalData || !temporalEvalData.models.length) return;
+    const model = temporalEvalData.models.find((m) => m.model_name === modelName) || temporalEvalData.models[0];
+    activeTemporalModelName = model.model_name;
+
+    document.querySelectorAll("#teModelTabs .eval-tab-btn").forEach((b) => {
+      const isAct = b.dataset.model === model.model_name;
+      b.classList.toggle("active", isAct);
+      b.setAttribute("aria-selected", String(isAct));
+    });
+
+    const extraParts = [
+      `Family: ${model.model_family}`,
+      `Input: ${model.input_schema}`,
+      `Fold Macro-F1: ${model.fold_macro_f1_mean.toFixed(4)} ± ${model.fold_macro_f1_std.toFixed(4)}`,
+      model.parameter_count ? `Parameters: ${model.parameter_count.toLocaleString()}` : null,
+      model.probabilities_calibrated ? "Calibrated" : "Uncalibrated",
+    ].filter(Boolean);
+    document.getElementById("teSelectedModelMeta").textContent = extraParts.join(" · ");
+
+    // D. Confusion Matrix
+    const classes = temporalEvalData.classes || [];
+    const cm = model.confusion_matrix || [];
+    if (!cm.length || cm.length !== classes.length) {
+      document.getElementById("teCmWrap").innerHTML = "<p class='muted small'>Confusion matrix unavailable for this model.</p>";
+    } else {
+      const maxVal = Math.max(1, ...cm.flat());
+      const head = classes.map((c) => `<th title="${esc(c)}">${esc(shortClassLabel(c))}</th>`).join("");
+      const body = cm.map((row, ri) => {
+        const clsName = classes[ri];
+        const cells = row.map((cnt, ci) => {
+          const isDiag = ri === ci;
+          const intensity = cnt / maxVal;
+          let bg = "#FFFFFF";
+          let fg = "#263238";
+          if (cnt > 0 && isDiag) {
+            const alpha = (0.18 + 0.78 * intensity).toFixed(2);
+            bg = `rgba(22, 78, 86, ${alpha})`;
+            fg = intensity > 0.45 ? "#FFFFFF" : "#12343B";
+          } else if (cnt > 0 && !isDiag) {
+            const alpha = (0.10 + 0.65 * Math.min(1, cnt / 90)).toFixed(2);
+            bg = `rgba(184, 122, 30, ${alpha})`;
+            fg = cnt >= 45 ? "#FFFFFF" : "#5B3B0A";
+          }
+          return `<td style="background:${bg};color:${fg};${isDiag ? "font-weight:700;" : ""}" title="Actual: ${esc(clsName)} | Pred: ${esc(classes[ci])} | Count: ${cnt}">${cnt}</td>`;
+        }).join("");
+        return `<tr><td title="${esc(clsName)}">${esc(shortClassLabel(clsName))}</td>${cells}</tr>`;
+      }).join("");
+      document.getElementById("teCmWrap").innerHTML = `
+        <table class="data-table te-cm-table">
+          <thead><tr><th>Actual \\ Pred</th>${head}</tr></thead>
+          <tbody>${body}</tbody>
+        </table>`;
+    }
+
+    // E. Anonymized Participant-Level Performance
+    const pa = model.participant_summary;
+    const statsGrid = document.getElementById("teParticipantStatsGrid");
+    const distChart = document.getElementById("teParticipantDistChart");
+    if (!pa) {
+      statsGrid.innerHTML = "<div class='qa-chip'><span>Participant Summary</span><strong>Unavailable</strong></div>";
+      distChart.innerHTML = "<p class='muted small'>Participant-level distribution unavailable.</p>";
+    } else {
+      const chips = [
+        ["Participants", `${pa.n_participants} (anonymized)`],
+        ["Mean Accuracy", pa.mean.toFixed(4)],
+        ["Std Dev", pa.std.toFixed(4)],
+        ["Median", pa.median.toFixed(4)],
+        ["Minimum", pa.min.toFixed(4)],
+        ["Maximum", pa.max.toFixed(4)],
+      ];
+      statsGrid.innerHTML = chips
+        .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+        .join("");
+
+      const vals = pa.sorted_accuracies_anonymized || [];
+      distChart.innerHTML = vals.length
+        ? vals.map((v, idx) => {
+            const pct = Math.max(4, Math.round(v * 100));
+            const cls = v < 0.55 ? "is-low" : (v >= 0.85 ? "is-high" : "");
+            return `<div class="te-part-bar ${cls}" style="height:${pct}%" title="Anonymized participant #${idx + 1}: ${(v * 100).toFixed(1)}%"></div>`;
+          }).join("")
+        : "<p class='muted small'>Sorted participant distribution unavailable.</p>";
+    }
+  }
+
+  function renderTemporalEvaluationDashboard(data) {
+    temporalEvalData = data;
+    const content = document.getElementById("temporalEvalContent");
+    const asdPill = document.getElementById("teAsdStatusPill");
+    const statusPill = document.getElementById("teStatusPill");
+    document.getElementById("teStatusMessage").textContent = data.status_message;
+
+    asdPill.textContent = data.asd_diagnostic_model_status === "unavailable"
+      ? "ASD Diagnostic: Unavailable"
+      : "ASD Diagnostic: Loaded";
+    asdPill.className = `status-pill ${data.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+
+    if (!data.available || !data.models.length) {
+      statusPill.textContent = `Artifacts: ${data.status}`;
+      statusPill.className = "status-pill pill-danger";
+      content.hidden = true;
+      document.getElementById("teRetryRow").hidden = false;
+      return;
+    }
+
+    statusPill.textContent = `Offline Verified (${data.models.length}/6 models)`;
+    statusPill.className = "status-pill pill-seafoam";
+    document.getElementById("teRetryRow").hidden = true;
+    content.hidden = false;
+
+    // A. Overview
+    const ov = [
+      ["Dataset", data.dataset_name],
+      ["Modality", data.modality],
+      ["Clips", data.n_clips !== null ? data.n_clips.toLocaleString() : "Unavailable"],
+      ["Participants", data.n_participants !== null ? String(data.n_participants) : "Unavailable"],
+      ["Activity Classes", data.n_classes !== null ? String(data.n_classes) : "Unavailable"],
+      ["Evaluation Split", "3-Fold StratifiedGroupKFold"],
+    ];
+    document.getElementById("teOverviewGrid").innerHTML = ov
+      .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+      .join("");
+
+    // B. Metric leaders + grouped bar chart + table
+    const leaderLabels = {
+      macro_f1: "Highest Macro-F1",
+      balanced_accuracy: "Highest Balanced Acc",
+      weighted_f1: "Highest Weighted-F1",
+      accuracy: "Highest Accuracy",
+      participant_mean_accuracy: "Highest Participant Mean",
+      lowest_overfitting_gap: "Lowest Train-to-OOF Gap",
+      lowest_fold_std: "Lowest Fold Std",
+    };
+    document.getElementById("teLeadersGrid").innerHTML = Object.entries(data.metric_leaders || {})
+      .map(([k, v]) => `<div class="qa-chip"><span>${esc(leaderLabels[k] || prettyName(k))}</span><strong>${esc(v)}</strong></div>`)
+      .join("");
+
+    document.getElementById("teComparisonChart").innerHTML = data.models.map((m) => `
+      <div class="te-bar-group">
+        <div class="te-bar-label">
+          <strong>${esc(m.display_name)}</strong>
+          <span class="muted small">Macro-F1: <strong>${m.macro_f1.toFixed(4)}</strong> · Bal Acc: ${m.balanced_accuracy.toFixed(4)} · Acc: ${m.accuracy.toFixed(4)}</span>
+        </div>
+        <div class="te-bar-track"><div class="te-bar-fill te-fill-f1" style="width:${Math.round(m.macro_f1 * 100)}%"></div></div>
+        <div class="te-bar-track"><div class="te-bar-fill te-fill-bal" style="width:${Math.round(m.balanced_accuracy * 100)}%"></div></div>
+        <div class="te-bar-track"><div class="te-bar-fill te-fill-acc" style="width:${Math.round(m.accuracy * 100)}%"></div></div>
+      </div>
+    `).join("");
+
+    document.getElementById("teComparisonTableBody").innerHTML = data.models.map((m) => `
+      <tr>
+        <td><strong>${esc(m.display_name)}</strong></td>
+        <td>${m.macro_f1.toFixed(4)}</td>
+        <td>${m.balanced_accuracy.toFixed(4)}</td>
+        <td>${m.weighted_f1.toFixed(4)}</td>
+        <td>${m.accuracy.toFixed(4)}</td>
+        <td>${m.train_macro_f1_mean !== null ? m.train_macro_f1_mean.toFixed(4) : "N/A"}</td>
+        <td>${m.train_to_oof_macro_f1_gap !== null ? m.train_to_oof_macro_f1_gap.toFixed(4) : "N/A"}</td>
+        <td>${m.fold_macro_f1_std.toFixed(4)}</td>
+        <td>${m.elapsed_sec !== null ? `${m.elapsed_sec.toFixed(1)}s` : "N/A"}</td>
+      </tr>
+    `).join("");
+
+    // C. Per-Class F1 Heatmap Matrix + sing_and_clap_sac callout
+    const mHeads = data.models.map((m) => `<th>${esc(m.display_name)}</th>`).join("");
+    const mRows = data.classes.map((cls) => {
+      const sup = data.class_supports[cls] ?? 0;
+      const isWeak = cls === "sing_and_clap_sac";
+      const cells = data.models.map((m) => {
+        const val = m.per_class_metrics[cls] ? m.per_class_metrics[cls].f1 : null;
+        return val !== null
+          ? `<td style="${f1CellStyle(val)}">${val.toFixed(3)}</td>`
+          : "<td class='muted'>N/A</td>";
+      }).join("");
+      return `<tr class="${isWeak ? "te-weak-row" : ""}"><td><strong>${esc(shortClassLabel(cls))}</strong> <span class="muted small">(n=${sup})</span></td>${cells}</tr>`;
+    }).join("");
+    document.getElementById("tePerClassMatrixWrap").innerHTML = `
+      <table class="data-table te-matrix-table">
+        <thead><tr><th>Activity Class (Support)</th>${mHeads}</tr></thead>
+        <tbody>${mRows}</tbody>
+      </table>`;
+
+    const sacDetails = data.models
+      .filter((m) => m.sac_vs_dr_analysis)
+      .map((m) => {
+        const s = m.sac_vs_dr_analysis;
+        return `${esc(m.display_name)}: F1 ${s.sac_f1.toFixed(3)} (<code>sac→dr: ${s.sac_predicted_as_dr}</code>, <code>dr→sac: ${s.dr_predicted_as_sac}</code>)`;
+      }).join(" · ");
+    document.getElementById("teSacDrCallout").innerHTML = `
+      <strong>Weakest Class Highlight — <code>sing_and_clap_sac</code> vs. <code>drumming_dr</code>:</strong>
+      <code>sing_and_clap_sac</code> is the lowest-F1 class for every evaluated model because both activities involve seated rhythmic arm motion,
+      and <code>drumming_dr</code> dominates the dataset (<code>545</code> vs. <code>113</code> clips).
+      Tree models bias errors into <code>sac → dr</code>, whereas linear/kernel/GRU models under balanced weighting push errors into <code>dr → sac</code>.<br/>
+      <span class="small">${sacDetails}</span>`;
+
+    // Model selector tabs
+    document.getElementById("teModelTabs").innerHTML = data.models.map((m) => `
+      <button type="button" class="eval-tab-btn" role="tab" data-model="${esc(m.model_name)}">${esc(m.display_name)}</button>
+    `).join("");
+    document.querySelectorAll("#teModelTabs .eval-tab-btn").forEach((b) => {
+      b.addEventListener("click", () => renderTemporalModelDetails(b.dataset.model));
+    });
+    renderTemporalModelDetails(activeTemporalModelName || data.models[0].model_name);
+
+    // F. Limitations & Unavailable
+    document.getElementById("teLimitationsList").innerHTML = (data.limitations || [])
+      .map((x) => `<li>${esc(x)}</li>`).join("");
+    document.getElementById("teUnavailableList").innerHTML = (data.unavailable_metrics || [])
+      .map((x) => `<li>${esc(x)}</li>`).join("");
+  }
+
+  async function loadTemporalEvaluationPage() {
+    if (isTemporalEvalLoading) return;
+    isTemporalEvalLoading = true;
+    const fb = document.getElementById("temporalEvalFeedback");
+    const loading = document.getElementById("teLoadingRow");
+    const retryRow = document.getElementById("teRetryRow");
+    hideBanner(fb);
+    loading.hidden = false;
+    retryRow.hidden = true;
+    try {
+      const data = await apiJson("/api/v1/research/temporal-evaluation");
+      renderTemporalEvaluationDashboard(data);
+    } catch (err) {
+      if (handleAuthExpired(err)) return;
+      document.getElementById("temporalEvalContent").hidden = true;
+      document.getElementById("teStatusPill").textContent = "Load Failed";
+      document.getElementById("teStatusPill").className = "status-pill pill-danger";
+      retryRow.hidden = false;
+      showBanner(fb, `Could not load Task 4 evaluation artifacts: ${err.message}`);
+    } finally {
+      isTemporalEvalLoading = false;
+      loading.hidden = true;
+    }
+  }
+
+  document.getElementById("teRetryBtn").addEventListener("click", loadTemporalEvaluationPage);
 
   // ---------------- BOOTSTRAP ----------------
 

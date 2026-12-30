@@ -949,3 +949,78 @@ def test_phase4_prompt2_auth_precedes_validation_and_sanitizes_sample_id(tmp_pat
     stale_headers = {**headers, "Cookie": f"asdinsight_session={saved_session}; asdinsight_csrf={headers['X-CSRF-Token']}"}
     assert client.post("/api/v1/analyze/skeleton", json={}, headers=stale_headers).status_code == 401
     svc.close()
+
+
+def test_task1_and_task2_upload_qa_download_and_reports_ux(tmp_path: Path) -> None:
+    """Verify Task 1/2 QA breakdown, upload progress, download feedback, and reports filter UX wiring."""
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "t2_tmp"
+    cfg.app.allow_public_demo_analysis = False
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        db_path=tmp_path / "state" / "t2.sqlite3",
+    )
+    app = create_app(service=svc)
+    client = TestClient(app)
+
+    # Health contract remains honest (diagnostic model disabled)
+    health = client.get("/api/v1/health").json()
+    assert health["model_loaded"] is False
+    assert health["model_version"] is None
+
+    # Served HTML & JS expose Task 1 + Task 2 workflow elements and handlers
+    html_text = client.get("/").text
+    for dom_id in (
+        "preQaLoadingRow",
+        "preQaSummaryText",
+        "preQaChecksWrap",
+        "resQaChecksCard",
+        "resQaStatusPill",
+        "resQaSummaryText",
+        "resQaChecksWrap",
+        "uploadProgressWrap",
+        "uploadProgressBar",
+        "processingActionsRow",
+        "cancelUploadBtn",
+        "retryAnalysisBtn",
+        "replaceAfterErrorBtn",
+        "resultsFeedback",
+        "reportsToolbar",
+        "reportsSearchInput",
+        "reportsQaFilter",
+        "reportsTypeFilter",
+        "reportsCountText",
+    ):
+        assert f'id="{dom_id}"' in html_text, f"Missing DOM id {dom_id}"
+
+    js_text = client.get("/static/app.js").text
+    for token in (
+        "renderQaChecksTable",
+        "downloadReportWithFeedback",
+        "activeUploadXhr",
+        "isUploadInFlight",
+        "isQaInFlight",
+        "renderFilteredReports",
+        "reportsRetryBtn",
+        "reportsClearFiltersBtn",
+        "reportsEmptyStartBtn",
+    ):
+        assert token in js_text, f"Missing JS symbol {token}"
+
+    # Verify report download endpoints return structured JSON errors for 401 and 404
+    for fmt in ("pdf", "html", "json"):
+        r401 = client.get(f"/api/v1/reports/nonexistent-id/{fmt}")
+        assert r401.status_code == 401
+        assert "detail" in r401.json()
+
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Task Two User", "email": "task2@example.org", "password": "TaskTwoPassword9!"},
+    )
+    assert reg.status_code == 200
+    for fmt in ("pdf", "html", "json"):
+        r404 = client.get(f"/api/v1/reports/nonexistent-id/{fmt}")
+        assert r404.status_code == 404
+        assert "detail" in r404.json()
+    svc.close()

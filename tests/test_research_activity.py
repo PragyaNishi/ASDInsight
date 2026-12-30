@@ -643,3 +643,168 @@ def test_research_evaluation_api_auth_separation_and_frontend_contract(tmp_path:
     assert "loadResearchEvaluationPage" in js_text
     assert "researchEvalData = null" in js_text
     svc.close()
+
+
+def test_romp2d_vs_mediapipe_compatibility_guard_and_uncalibrated_labels() -> None:
+    """Ensure frontend explicitly blocks live MediaPipe video_upload predictions on ROMP 2D v1 and labels probabilities uncalibrated."""
+    static_dir = Path(__file__).resolve().parents[1] / "src" / "asdinsight" / "web" / "static"
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # Explicit ROMP 2D vs MediaPipe compatibility boundary in HTML & JS
+    assert "raCompatNoticeBox" in html
+    assert "raSelectedCompatWarning" in html
+    assert "shoulder_width" in html
+    assert "15 FPS" in html
+    assert "isAnalysisDomainCompatible" in js
+    assert 'item.input_type !== "video_upload"' in js
+    assert "Incompatible Domain (MediaPipe ≠ ROMP 2D)" in js
+    assert "Research model unavailable" in js
+    assert "non-diagnostic" in html.lower()
+
+    # Uncalibrated probabilities must never be labeled as calibrated confidence
+    assert "Uncalibrated Probability (Not Confidence)" in js
+    assert "NOT</strong> calibrated confidence scores" in html
+    assert "All 11 Activity Class Probabilities (Uncalibrated)" in html
+
+
+def test_backend_enforces_romp2d_vs_mediapipe_domain_compatibility_and_isolation(
+    tmp_path: Path,
+) -> None:
+    """Backend must block MediaPipe video_upload & ambiguous provenance even when bypassing the UI."""
+    from asdinsight.models.research_activity import validate_research_activity_domain_compatibility
+    from tests.test_web_app import (
+        _SyntheticLandmarkBackend,
+        _make_multimodal_frames,
+        _write_synthetic_video,
+    )
+
+    # 1. Missing, empty, video_upload, or unknown provenance fails closed
+    for bad_prov in (None, "", "   ", "video_upload", "VIDEO_UPLOAD", "mediapipe_live", "unknown"):
+        ok, reason = validate_research_activity_domain_compatibility(bad_prov)
+        assert ok is False
+        assert reason and len(reason) > 20
+    assert validate_research_activity_domain_compatibility("skeleton_json") == (True, None)
+
+    # 2. Direct predict_research_activity() defense-in-depth enforcement
+    bundle = load_research_activity_bundle()
+    sample = _sample_feature_payload(bundle.feature_names)
+    with pytest.raises(ActivityInputValidationError, match="Incompatible domain"):
+        predict_research_activity(
+            bundle,
+            sample,
+            source_input_type="video_upload",
+            require_verified_source_provenance=True,
+        )
+    with pytest.raises(ActivityInputValidationError, match="unverified provenance"):
+        predict_research_activity(
+            bundle,
+            sample,
+            source_input_type=None,
+            require_verified_source_provenance=True,
+        )
+    # Direct feature dict without stored provenance emits honesty warnings
+    direct_pred = predict_research_activity(bundle, sample)
+    assert any("no server-verified ROMP 2D" in w for w in direct_pred.warnings)
+    assert any("non-zero face/iris" in w for w in direct_pred.warnings)
+
+    # 3. End-to-end API enforcement via real video_upload vs skeleton_json
+    cfg = load_app_config()
+    cfg.app.temp_dir = tmp_path / "compat_tmp"
+    cfg.app.allow_public_demo_analysis = False
+    svc = ScreeningPipelineService(
+        app_config=cfg,
+        auto_load_bundle=False,
+        auto_load_research_activity=True,
+        backend_factory=lambda: _SyntheticLandmarkBackend(face_present=True),
+        db_path=tmp_path / "state" / "compat.sqlite3",
+    )
+    app = create_app(service=svc)
+    client_a = TestClient(app)
+    client_b = TestClient(app)
+
+    assert (
+        client_a.post(
+            "/api/v1/auth/register",
+            json={"full_name": "Compat User A", "email": "compat.a@example.org", "password": "CompatPasswordA1!"},
+        ).status_code
+        == 200
+    )
+    csrf_a = {"X-CSRF-Token": client_a.cookies.get("asdinsight_csrf", "")}
+    assert (
+        client_b.post(
+            "/api/v1/auth/register",
+            json={"full_name": "Compat User B", "email": "compat.b@example.org", "password": "CompatPasswordB1!"},
+        ).status_code
+        == 200
+    )
+    csrf_b = {"X-CSRF-Token": client_b.cookies.get("asdinsight_csrf", "")}
+
+    # Upload a synthetic video (saved server-side with input_type="video_upload")
+    vid_path = _write_synthetic_video(tmp_path / "clip.mp4", num_frames=24, fps=15.0, dark=False)
+    with vid_path.open("rb") as fh:
+        r_vid = client_a.post(
+            "/api/v1/analyze/video",
+            files={"file": ("clip.mp4", fh, "video/mp4")},
+            headers=csrf_a,
+        )
+    assert r_vid.status_code == 200
+    vid_id = r_vid.json()["analysis_id"]
+    assert r_vid.json()["input_type"] == "video_upload"
+
+    # Also save a compatible skeleton_json analysis
+    skel_frames = _make_multimodal_frames(num_frames=24, amp=0.22, yaw=26.0, include_face_iris=False)
+    r_skel = client_a.post(
+        "/api/v1/analyze/skeleton",
+        json={
+            "sample_id": "compat-skel-ok",
+            "source_format": "canonical",
+            "frames": [f.model_dump(mode="json") for f in skel_frames],
+            "audio_cues": [],
+            "normalize_input": False,
+        },
+        headers=csrf_a,
+    )
+    assert r_skel.status_code == 200
+    skel_id = r_skel.json()["analysis_id"]
+
+    # /analyses marks video_upload ineligible & domain_compatible=False, skeleton_json eligible & compatible
+    listed = {x["analysis_id"]: x for x in client_a.get("/api/v1/research/activity/analyses").json()}
+    assert listed[vid_id]["eligible"] is False
+    assert listed[vid_id]["domain_compatible"] is False
+    assert listed[vid_id]["will_use_median_imputation"] is False
+    assert "ROMP 2D" in listed[vid_id]["eligibility_reason"]
+    assert "MediaPipe" in listed[vid_id]["eligibility_reason"]
+    assert listed[skel_id]["eligible"] is True
+    assert listed[skel_id]["domain_compatible"] is True
+    assert listed[skel_id]["domain_compatibility_reason"] is None
+
+    # Direct API POST bypassing UI must be rejected with HTTP 422
+    r_block = client_a.post(
+        "/api/v1/research/activity/predict",
+        json={"analysis_id": vid_id},
+        headers=csrf_a,
+    )
+    assert r_block.status_code == 422
+    assert "ROMP 2D" in r_block.json()["detail"]
+    assert "MediaPipe" in r_block.json()["detail"]
+
+    # Cross-user isolation: User B gets 403 (not 422) for User A's incompatible video_upload ID
+    r_cross = client_b.post(
+        "/api/v1/research/activity/predict",
+        json={"analysis_id": vid_id},
+        headers=csrf_b,
+    )
+    assert r_cross.status_code == 403
+
+    # Compatible skeleton_json workflow still succeeds
+    r_ok = client_a.post(
+        "/api/v1/research/activity/predict",
+        json={"analysis_id": skel_id},
+        headers=csrf_a,
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["non_diagnostic"] is True
+    svc.close()
+
+

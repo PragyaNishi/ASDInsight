@@ -1,0 +1,236 @@
+# Isolated Stage 5.1 Experimental Protocol Configuration for pose_activity_v2.0.0
+# STRICT ISOLATION:
+# - Offline, exploratory, NON-DIAGNOSTIC 11-class motor activity recognition ONLY.
+# - NOT ASD-vs-TD classification and NOT clinical screening/diagnosis.
+# - Do NOT mix with v1.0.0 features or overwrite artifacts/models/research_mmasd_activity_romp2d_110/.
+# - MODEL TRAINING MUST NOT START until Stage 5.1 preparation audit passes and is approved.
+
+protocol_version: "5.1.0"
+task_name: "mmasd_activity_pose_v2"
+non_diagnostic: true
+training_authorized: false
+
+protected_v1_artifact:
+  path: "artifacts/models/research_mmasd_activity_romp2d_110/research_model.joblib"
+  expected_sha256: "855c67cf5dc2457fd3d8cacecbfa8dd068798a9caa47458f933b2143f782f4b5"
+
+artifact_output_dir: "artifacts/models/research_mmasd_activity_romp2d_v2"
+prep_manifest_dir: "artifacts/models/research_mmasd_activity_romp2d_v2/prep"
+
+dataset:
+  name: "MMASD"
+  modality: "romp_2d"
+  source_archive: "data/raw/mmasd/2D skeleton/ROMP_2D_Coordinates.zip"
+  extracted_dir: "data/raw/mmasd/romp_2d"
+  group_column: "subject_id"
+  session_column: "session_id"
+  target_column: "activity_label"
+  forbid_silent_default_fps: true
+  forbid_adapters_load_mmasd_timestamps: true
+  mnar_caveat: >
+    scale_unreliable rejects ~14.7% of raw clips disproportionately concentrated in
+    maracas_forward_shaking_mfs (41.7%), frog_pose_fg (40.7%), and maracas_shaking_ms (36.2%).
+    Results apply strictly to the surviving upright/front-facing subset.
+  known_anomaly_clips:
+    - clip_id: "as_40074_D1_002_y"
+      note: "146 ROMP2D frames (missing [43, 46] + 2 trailing) vs 150 OpenPose frames."
+    - clip_id: "dr_40504_D16_006_y"
+      note: "1979 frames in both ROMP2D and OpenPose (1 short of 1980 = 66 x 30)."
+  classes:
+    - "arm_swing_as"
+    - "body_swing_bs"
+    - "chest_expansion_ce"
+    - "drumming_dr"
+    - "frog_pose_fg"
+    - "maracas_forward_shaking_mfs"
+    - "maracas_shaking_ms"
+    - "sing_and_clap_sac"
+    - "squat_sq"
+    - "tree_pose_tr"
+    - "twist_pose_tw"
+
+feature_schema:
+  version: "2.0.0"
+  name: "pose_activity_v2.0.0"
+  pose_only: true
+  excluded_modalities:
+    - "face_landmarks"
+    - "iris_landmarks"
+    - "facial_blendshapes"
+    - "head_pose_euler"
+    - "hand_landmarks"
+    - "audio"
+  provisional_thresholds_require_training_fold_calibration: true
+  threshold_policy: "frozen_provisional_uncalibrated"
+  provisional_thresholds_calibrated_in_cv: false
+  frozen_preprocessing_params:
+    target_fs_hz: 15.0
+    antialias_order: 6
+    antialias_cutoff_hz: 6.0
+    ema_alpha_15hz: 0.60
+    max_gap_sec: 0.20
+    min_visibility: 0.50
+    min_torso_valid_frames: 15
+    min_torso_valid_ratio: 0.30
+    max_torso_iqr_over_median: 0.60
+    min_torso_shoulder_ratio: 0.80
+    max_torso_shoulder_ratio: 3.50
+    min_spectral_segment_sec: 3.0
+    spectral_min_freq_hz: 0.67
+    spectral_max_freq_hz: 5.0
+    min_corr_pairs: 30
+    min_energy_intervals_per_side: 15
+    min_head_sway_frames: 15
+    min_event_exposure_sec: 3.0
+    head_anchor: "cranium_proxy"
+    scale_mode: "clip_torso_p75"
+    normalization_eps: 0.0001
+  frozen_event_thresholds:
+    theta_acf: 0.30
+    acf_min_lag_sec: 0.15
+    acf_max_lag_sec: 2.0
+    straight_enter: 0.88
+    straight_exit: 0.80
+    len_enter: 0.40
+    len_exit_ratio: 0.85
+    elev_enter: 0.09
+    elev_exit_delta: 0.04
+    jit_floor: 0.015
+    steady_enter: 0.45
+    steady_exit_ratio: 1.3
+    min_hold_ext_sec: 0.40
+    min_hold_hold_sec: 0.50
+    cooldown_sec: 0.50
+    osc_min_dur_sec: 0.50
+    osc_min_cycles: 2.0
+    osc_freq_min_hz: 0.8
+    osc_freq_max_hz: 5.0
+    near_zero_std_tol: 1.0e-6
+    near_zero_var_tol: 1.0e-12
+  features:
+    - "wrist_movement_energy"
+    - "elbow_movement_energy"
+    - "head_movement_energy"
+    - "wrist_spectral_peak_ratio"
+    - "wrist_dominant_freq_hz"
+    - "elbow_spectral_peak_ratio"
+    - "head_spectral_peak_ratio"
+    - "wrist_is_periodic"
+    - "wrist_autocorr_peak_strength"
+    - "wrist_autocorr_period_sec"
+    - "head_is_periodic"
+    - "head_autocorr_peak_strength"
+    - "head_autocorr_period_sec"
+    - "bilateral_wrist_speed_corr"
+    - "head_sway_rms"
+    - "arm_extended_duration_ratio"
+    - "arm_extended_event_rate_per_min"
+    - "elevated_wrist_osc_rate_per_min"
+    - "elevated_wrist_hold_rate_per_min"
+
+fps_scenarios:
+  SESSION_INFERRED:
+    description: "Versioned (subject_id, session_id) 25/30 FPS inferred from integer-second frame-count divisibility."
+    fps_source_label: "inferred_not_verified"
+    cohort_isolation: true
+  GLOBAL_25:
+    description: "Explicit 25.0 FPS applied uniformly to every clip."
+    explicit_fps_hz: 25.0
+    fps_source_label: "explicit_sensitivity_global_25"
+    cohort_isolation: true
+  GLOBAL_30:
+    description: "Explicit 30.0 FPS applied uniformly to every clip."
+    explicit_fps_hz: 30.0
+    fps_source_label: "explicit_sensitivity_global_30"
+    cohort_isolation: true
+
+cross_validation:
+  strategy: "StratifiedGroupKFold"
+  group_by: "subject_id"
+  keep_all_sessions_together: true
+  require_all_classes_in_train_and_val: true
+  primary_n_splits: 3
+  secondary_n_splits: 4
+  cohort_mode: "complete_19"
+  random_seed: 42
+  persist_clip_ids_and_folds: true
+
+leakage_prevention:
+  fit_preprocessing_inside_outer_train_fold_only: true
+  steps_restricted_to_train_fold:
+    - "missing_value_imputation"
+    - "feature_scaling"
+    - "feature_selection"
+    - "dimensionality_reduction"
+    - "hyperparameter_selection"
+    - "probability_calibration"
+  inner_cv:
+    strategy: "StratifiedGroupKFold"
+    n_splits: 3
+    group_by: "subject_id"
+    scoring: "f1_macro"
+
+models:
+  dummy_most_frequent:
+    estimator: "DummyClassifier"
+    needs_scaling: false
+    fixed_params:
+      strategy: "most_frequent"
+    param_grid: {}
+  dummy_stratified:
+    estimator: "DummyClassifier"
+    needs_scaling: false
+    fixed_params:
+      strategy: "stratified"
+      random_state: 42
+    param_grid: {}
+  logistic_regression:
+    estimator: "LogisticRegression"
+    needs_scaling: true
+    fixed_params:
+      class_weight: "balanced"
+      max_iter: 2000
+      random_state: 42
+    param_grid:
+      clf__C: [0.1, 1.0, 10.0]
+  random_forest:
+    estimator: "RandomForestClassifier"
+    needs_scaling: false
+    fixed_params:
+      class_weight: "balanced_subsample"
+      n_estimators: 200
+      random_state: 42
+      n_jobs: 1
+    param_grid:
+      clf__max_depth: [8, 12, null]
+      clf__min_samples_leaf: [1, 3]
+  svm_rbf:
+    estimator: "SVC"
+    needs_scaling: true
+    probability_calibration: "disabled_uncalibrated"
+    fixed_params:
+      kernel: "rbf"
+      class_weight: "balanced"
+      probability: false
+      random_state: 42
+    param_grid:
+      clf__C: [0.5, 1.0, 5.0]
+      clf__gamma: ["scale", "auto"]
+
+required_evaluation_outputs:
+  - "oof_clip_ids"
+  - "oof_participant_ids"
+  - "oof_fold_ids"
+  - "oof_true_labels"
+  - "oof_predictions"
+  - "oof_probabilities_when_calibrated"
+  - "oof_decision_scores_when_uncalibrated_svm"
+  - "macro_f1"
+  - "weighted_f1"
+  - "balanced_accuracy"
+  - "per_class_precision_recall_f1"
+  - "confusion_matrix"
+  - "fold_level_metrics_and_variation"
+  - "classification_report"
+  - "train_vs_oof_macro_f1_gap"
+  - "model_config_and_random_seeds"
