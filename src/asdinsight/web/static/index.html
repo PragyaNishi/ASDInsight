@@ -3,191 +3,336 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ASDInsight — Video Behavioral Screening-Support Platform</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23164E56'/%3E%3Ccircle cx='32' cy='18' r='6' fill='%23F7F7F0'/%3E%3Cpath d='M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8' stroke='%23DCEBE4' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=0.4.0" />
+  <title>ASDInsight — AI-Powered Motor Activity Research</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234F46E5'/%3E%3Cstop offset='100%25' stop-color='%230D9488'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%230F172A'/%3E%3Cpath d='M13 21v-8h8M43 13h8v8M13 43v8h8M51 43v8h-8' stroke='url(%23g)' stroke-width='2.4' stroke-linecap='round' fill='none' opacity='0.65'/%3E%3Cpath d='M32 18L21 29M32 18l11 11M21 29h22M21 29l-4 13M43 29l4-10M32 29v16M32 45l-8 8M32 45l8 8' stroke='url(%23g)' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='32' cy='18' r='4.8' fill='%23F8FAFC'/%3E%3Ccircle cx='21' cy='29' r='3.4' fill='%234F46E5' stroke='%23F8FAFC' stroke-width='1.5'/%3E%3Ccircle cx='43' cy='29' r='3.4' fill='%230D9488' stroke='%23F8FAFC' stroke-width='1.5'/%3E%3Ccircle cx='47' cy='19' r='3' fill='%238B5CF6' stroke='%23F8FAFC' stroke-width='1.3'/%3E%3Ccircle cx='32' cy='45' r='3.2' fill='%23F8FAFC'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css?v=22a" />
 </head>
 <body>
   <!-- ======================================================================= -->
-  <!-- PAGE 1: AUTHENTICATION LANDING GATE (Sign In / Create Account / Demo)   -->
+  <!-- PAGE 1: SPLIT-SCREEN AUTHENTICATION GATE                                -->
   <!-- ======================================================================= -->
   <section id="authPage" class="auth-page" hidden>
-    <div class="auth-layout">
-      <aside class="auth-showcase">
-        <div class="brand-header">
-          <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="14" fill="#164E56"/>
-            <circle cx="32" cy="18" r="6" fill="#F7F7F0"/>
-            <path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" stroke="#DCEBE4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          </svg>
-          <div>
-            <span class="badge-teal">Healthcare AI Research Platform</span>
-            <h1>ASDInsight</h1>
-            <p class="subtitle">AI-Based Early Screening of Autism Spectrum Indicators Using Video Behavioral Analysis</p>
-          </div>
+    <aside class="auth-showcase" aria-label="ASDInsight platform introduction">
+      <div class="brand-header">
+        <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="authBrandGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#818CF8"/>
+              <stop offset="100%" stop-color="#2DD4BF"/>
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="15" fill="#1E293B" stroke="rgba(148,163,184,0.28)" stroke-width="1.5"/>
+          <path d="M13 21v-8h8M43 13h8v8M13 43v8h8M51 43v8h-8" stroke="url(#authBrandGrad)" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.72"/>
+          <path d="M32 18L21 29M32 18l11 11M21 29h22M21 29l-4 13M43 29l4-10M32 29v16M32 45l-8 8M32 45l8 8" stroke="url(#authBrandGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <circle cx="32" cy="18" r="4.6" fill="#F8FAFC"/>
+          <circle cx="21" cy="29" r="3.4" fill="#6366F1" stroke="#F8FAFC" stroke-width="1.4"/>
+          <circle cx="43" cy="29" r="3.4" fill="#14B8A6" stroke="#F8FAFC" stroke-width="1.4"/>
+          <circle cx="47" cy="19" r="3" fill="#A78BFA" stroke="#F8FAFC" stroke-width="1.2"/>
+          <circle cx="32" cy="45" r="3.1" fill="#F8FAFC"/>
+        </svg>
+        <div>
+          <h1 class="brand-wordmark">ASDInsight</h1>
+          <p class="brand-tagline">AI-Powered Motor Activity Research</p>
         </div>
+      </div>
 
+      <div class="auth-hero-copy">
+        <span class="badge-teal">Non-Diagnostic Research Platform</span>
+        <h2>Interpret human movement through computer vision and machine learning.</h2>
         <p class="lead-copy">
-          A privacy-first computational platform extracting interpretable gaze, head orientation, gesture,
-          and repetitive movement indicators from short video recordings — built strictly for research and
-          screening support.
+          Analyze video movement indicators with MediaPipe, explore reproducible participant-grouped benchmarks,
+          and run verified offline ROMP2D motor activity recognition in one unified workspace.
         </p>
+      </div>
 
-        <div class="abstract-visual-card" aria-hidden="true">
-          <div class="visual-caption">Abstract Behavioral Landmark Representation</div>
-          <svg class="abstract-skeleton-svg" viewBox="0 0 420 150">
-            <rect x="0" y="0" width="420" height="150" rx="12" fill="#DCEBE4" fill-opacity="0.45"/>
-            <g stroke="#8FAF9D" stroke-width="1.5" stroke-dasharray="4 4" fill="none">
-              <path d="M40 120 Q 115 35, 195 78 T 360 46"/>
-              <path d="M40 95 Q 130 130, 220 82 T 375 95"/>
-            </g>
-            <g stroke="#164E56" stroke-width="3" stroke-linecap="round" fill="none">
-              <line x1="210" y1="36" x2="180" y2="62"/>
-              <line x1="210" y1="36" x2="240" y2="62"/>
-              <line x1="180" y1="62" x2="240" y2="62"/>
-              <line x1="180" y1="62" x2="160" y2="96"/>
-              <line x1="160" y1="96" x2="148" y2="124"/>
-              <line x1="240" y1="62" x2="262" y2="92"/>
-              <line x1="262" y1="92" x2="286" y2="68"/>
-              <line x1="180" y1="62" x2="192" y2="112"/>
-              <line x1="240" y1="62" x2="228" y2="112"/>
-              <line x1="192" y1="112" x2="228" y2="112"/>
-            </g>
-            <g fill="#164E56" stroke="#FFFFFF" stroke-width="2">
-              <circle cx="210" cy="28" r="7"/>
-              <circle cx="180" cy="62" r="5.5"/>
-              <circle cx="240" cy="62" r="5.5"/>
-              <circle cx="160" cy="96" r="5"/>
-              <circle cx="148" cy="124" r="5"/>
-              <circle cx="262" cy="92" r="5"/>
-              <circle cx="286" cy="68" r="6"/>
-              <circle cx="192" cy="112" r="5"/>
-              <circle cx="228" cy="112" r="5"/>
-            </g>
-          </svg>
+      <div class="abstract-visual-card" aria-hidden="true">
+        <div class="visual-caption-row">
+          <span class="visual-caption">Conceptual Pose-Landmark Graph</span>
+          <span class="visual-chip">Illustrative · Not Live Tracking</span>
+        </div>
+        <svg class="abstract-skeleton-svg" viewBox="0 0 460 170">
+          <defs>
+            <linearGradient id="poseEdgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#818CF8"/>
+              <stop offset="55%" stop-color="#8B5CF6"/>
+              <stop offset="100%" stop-color="#2DD4BF"/>
+            </linearGradient>
+          </defs>
+          <!-- Motion grid guides -->
+          <g stroke="#334155" stroke-width="1" stroke-opacity="0.45">
+            <line x1="20" y1="42" x2="440" y2="42"/>
+            <line x1="20" y1="86" x2="440" y2="86"/>
+            <line x1="20" y1="130" x2="440" y2="130"/>
+            <line x1="115" y1="14" x2="115" y2="156"/>
+            <line x1="230" y1="14" x2="230" y2="156"/>
+            <line x1="345" y1="14" x2="345" y2="156"/>
+          </g>
+          <!-- CV reticle corners -->
+          <g stroke="#2DD4BF" stroke-width="1.6" stroke-opacity="0.45" fill="none" stroke-linecap="round">
+            <path d="M168 18h-12v12M292 18h12v12M168 152h-12v-12M292 152h12v-12"/>
+          </g>
+          <!-- Conceptual trajectory arcs -->
+          <g stroke="#818CF8" stroke-width="1.4" stroke-dasharray="4 5" stroke-opacity="0.52" fill="none">
+            <path d="M52 126 C 118 42, 168 58, 230 62 C 292 66, 336 30, 408 58"/>
+            <path d="M56 96 C 132 134, 186 112, 230 100 C 282 86, 346 122, 412 104" stroke="#2DD4BF"/>
+          </g>
+          <!-- Connected pose bones -->
+          <g stroke="url(#poseEdgeGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <line x1="230" y1="36" x2="200" y2="62"/>
+            <line x1="230" y1="36" x2="260" y2="62"/>
+            <line x1="200" y1="62" x2="260" y2="62"/>
+            <line x1="200" y1="62" x2="180" y2="94"/>
+            <line x1="180" y1="94" x2="165" y2="122"/>
+            <line x1="260" y1="62" x2="284" y2="82"/>
+            <line x1="284" y1="82" x2="306" y2="54"/>
+            <line x1="200" y1="62" x2="212" y2="108"/>
+            <line x1="260" y1="62" x2="248" y2="108"/>
+            <line x1="212" y1="108" x2="248" y2="108"/>
+            <line x1="212" y1="108" x2="204" y2="144"/>
+            <line x1="248" y1="108" x2="256" y2="144"/>
+          </g>
+          <!-- Subtle pulse rings -->
+          <circle class="pulse-ring" cx="230" cy="30" r="14" fill="none" stroke="#818CF8" stroke-width="1.5"/>
+          <circle class="pulse-ring delay-1" cx="306" cy="54" r="13" fill="none" stroke="#2DD4BF" stroke-width="1.5"/>
+          <circle class="pulse-ring delay-2" cx="165" cy="122" r="11" fill="none" stroke="#A78BFA" stroke-width="1.5"/>
+          <!-- Landmark nodes -->
+          <g stroke="#F8FAFC" stroke-width="1.8">
+            <circle cx="230" cy="30" r="6.5" fill="#4F46E5"/>
+            <circle cx="200" cy="62" r="5" fill="#6366F1"/>
+            <circle cx="260" cy="62" r="5" fill="#0D9488"/>
+            <circle cx="180" cy="94" r="4.5" fill="#8B5CF6"/>
+            <circle cx="165" cy="122" r="4.8" fill="#8B5CF6"/>
+            <circle cx="284" cy="82" r="4.5" fill="#0D9488"/>
+            <circle cx="306" cy="54" r="5.5" fill="#14B8A6"/>
+            <circle cx="212" cy="108" r="4.5" fill="#4F46E5"/>
+            <circle cx="248" cy="108" r="4.5" fill="#0D9488"/>
+            <circle cx="204" cy="144" r="4" fill="#64748B"/>
+            <circle cx="256" cy="144" r="4" fill="#64748B"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="auth-stats-row">
+        <div class="auth-stat">
+          <strong>6</strong>
+          <span>Benchmarked ML Models</span>
+        </div>
+        <div class="auth-stat">
+          <strong>11</strong>
+          <span>Activity Classes</span>
+        </div>
+        <div class="auth-stat">
+          <strong>1,693</strong>
+          <span>MMASD Skeleton Clips</span>
+        </div>
+      </div>
+
+      <div class="auth-scope-note" role="note">
+        <svg class="icon-info" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M12 11v5.5M12 7.5h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <strong>Research Scope:</strong> ASDInsight is an academic, non-diagnostic prototype — <strong>not a medical or clinical diagnostic tool</strong>. Offline ROMP2D models are kept strictly separate from live MediaPipe video analysis.
+        </div>
+      </div>
+    </aside>
+
+    <div class="auth-card-wrap">
+      <div class="card auth-card">
+        <div class="auth-card-head">
+          <span class="privacy-tag">Ephemeral Video · Local Hashed Auth</span>
+          <h2 id="authTitle">Sign In to ASDInsight</h2>
+          <p class="muted small" id="authSubtitle">Access video analysis, offline research inference, benchmarks, and saved reports.</p>
         </div>
 
-        <div class="disclaimer-box" role="alert">
-          <svg class="icon-warn" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z" fill="currentColor"/>
-          </svg>
-          <div>
-            <strong>Important Non-Diagnostic Notice:</strong> ASDInsight is a research and early screening-support
-            prototype. It is <strong>not a medical or clinical diagnostic tool</strong>. Always consult a qualified
-            pediatric specialist or developmental clinician for formal evaluation.
-          </div>
+        <div class="segmented-tabs" role="tablist" aria-label="Authentication mode">
+          <button type="button" id="tabSignIn" class="seg-btn active" role="tab" aria-selected="true">Sign In</button>
+          <button type="button" id="tabCreateAccount" class="seg-btn" role="tab" aria-selected="false">Create Account</button>
         </div>
-      </aside>
 
-      <div class="auth-card-wrap">
-        <div class="card auth-card">
-          <div class="auth-card-head">
-            <span class="privacy-tag">Ephemeral Video · Hashed Local Auth</span>
-            <h2 id="authTitle">Sign In to ASDInsight</h2>
-            <p class="muted small" id="authSubtitle">Access the screening dashboard, video quality pipeline, and your saved reports.</p>
+        <form id="authForm" class="stack-form" novalidate>
+          <div class="field-group" id="fullNameGroup" hidden>
+            <label for="authFullName">Full Name</label>
+            <input id="authFullName" type="text" placeholder="e.g., Dr. Ananya Verma" autocomplete="name" maxlength="80" />
           </div>
 
-          <div class="segmented-tabs" role="tablist" aria-label="Authentication mode">
-            <button type="button" id="tabSignIn" class="seg-btn active" role="tab" aria-selected="true">Sign In</button>
-            <button type="button" id="tabCreateAccount" class="seg-btn" role="tab" aria-selected="false">Create Account</button>
+          <div class="field-group">
+            <label for="authEmail">Email Address</label>
+            <input id="authEmail" type="email" placeholder="researcher@institution.org" autocomplete="email" required maxlength="120" />
           </div>
 
-          <form id="authForm" class="stack-form" novalidate>
-            <div class="field-group" id="fullNameGroup" hidden>
-              <label for="authFullName">Full Name</label>
-              <input id="authFullName" type="text" placeholder="e.g., Dr. Ananya Verma" autocomplete="name" maxlength="80" />
+          <div class="field-group">
+            <label for="authPassword">Password</label>
+            <div class="password-wrap">
+              <input id="authPassword" type="password" placeholder="Enter your password (min. 8 chars to register)" autocomplete="current-password" required minlength="1" maxlength="128" />
+              <button type="button" id="togglePasswordBtn" class="eye-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show or hide password">
+                <svg id="eyeIconOpen" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5C7 5 2.73 8.11 1 12.5 2.73 16.89 7 20 12 20s9.27-3.11 11-7.5C21.27 8.11 17 5 12 5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill="currentColor"/>
+                </svg>
+                <svg id="eyeIconClosed" viewBox="0 0 24 24" aria-hidden="true" hidden>
+                  <path d="M2 5.27 3.28 4 20 20.72 18.73 22l-3.08-3.08A11.73 11.73 0 0 1 12 20C7 20 2.73 16.89 1 12.5a11.77 11.77 0 0 1 4.11-5.12L2 5.27zM12 7a5 5 0 0 1 5 5c0 .65-.13 1.26-.35 1.83l-6.48-6.48c.57-.22 1.18-.35 1.83-.35zm9.94 5.5c-.97 2.28-2.55 4.22-4.53 5.5l-1.48-1.48A9.85 9.85 0 0 0 19.8 12.5C18.23 9.07 15.27 7 12 7c-.81 0-1.6.11-2.35.31L8.03 5.69C9.3 5.24 10.63 5 12 5c5 0 9.27 3.11 11 7.5h-.06z" fill="currentColor"/>
+                </svg>
+              </button>
             </div>
+          </div>
 
-            <div class="field-group">
-              <label for="authEmail">Email Address</label>
-              <input id="authEmail" type="email" placeholder="researcher@institution.org" autocomplete="email" required maxlength="120" />
-            </div>
+          <div id="authFeedback" class="feedback-banner" role="alert" hidden></div>
 
-            <div class="field-group">
-              <label for="authPassword">Password</label>
-              <div class="password-wrap">
-                <input id="authPassword" type="password" placeholder="Enter your password (min. 8 chars to register)" autocomplete="current-password" required minlength="1" maxlength="128" />
-                <button type="button" id="togglePasswordBtn" class="eye-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show or hide password">
-                  <svg id="eyeIconOpen" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 5C7 5 2.73 8.11 1 12.5 2.73 16.89 7 20 12 20s9.27-3.11 11-7.5C21.27 8.11 17 5 12 5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill="currentColor"/>
-                  </svg>
-                  <svg id="eyeIconClosed" viewBox="0 0 24 24" aria-hidden="true" hidden>
-                    <path d="M2 5.27 3.28 4 20 20.72 18.73 22l-3.08-3.08A11.73 11.73 0 0 1 12 20C7 20 2.73 16.89 1 12.5a11.77 11.77 0 0 1 4.11-5.12L2 5.27zM12 7a5 5 0 0 1 5 5c0 .65-.13 1.26-.35 1.83l-6.48-6.48c.57-.22 1.18-.35 1.83-.35zm9.94 5.5c-.97 2.28-2.55 4.22-4.53 5.5l-1.48-1.48A9.85 9.85 0 0 0 19.8 12.5C18.23 9.07 15.27 7 12 7c-.81 0-1.6.11-2.35.31L8.03 5.69C9.3 5.24 10.63 5 12 5c5 0 9.27 3.11 11 7.5h-.06z" fill="currentColor"/>
-                  </svg>
-                </button>
-              </div>
-            </div>
+          <button type="submit" id="authSubmitBtn" class="btn-primary btn-block">Sign In</button>
+        </form>
 
-            <div id="authFeedback" class="feedback-banner" hidden></div>
+        <div class="divider-or"><span>or local demonstration</span></div>
 
-            <button type="submit" id="authSubmitBtn" class="btn-primary btn-block">Sign In</button>
-          </form>
+        <button type="button" id="demoAuthBtn" class="btn-secondary btn-block">
+          Continue in Local Demo Mode
+        </button>
 
-          <div class="divider-or"><span>or local demonstration</span></div>
-
-          <button type="button" id="demoAuthBtn" class="btn-secondary btn-block">
-            Continue in Local Demo Mode
-          </button>
-
-          <p class="auth-footnote muted">
-            Local accounts use salted <code>scrypt</code> password hashes &amp; HTTP-only session cookies in local SQLite.
-            Demo sessions provide non-production quick exploration; production clinical deployment requires HTTPS, MFA, and institutional governance.
-          </p>
-        </div>
+        <p class="auth-footnote muted">
+          Accounts use salted <code>scrypt</code> hashes, CSRF tokens, and HTTP-only cookies in local SQLite.
+          Uploaded raw videos are deleted immediately after processing.
+        </p>
       </div>
     </div>
   </section>
 
   <!-- ======================================================================= -->
-  <!-- AUTHENTICATED APPLICATION SHELL (Sidebar + Main Workspace)              -->
+  <!-- AUTHENTICATED APPLICATION SHELL (Midnight Navy Sidebar + Workspace)     -->
   <!-- ======================================================================= -->
   <div id="appShell" class="app-shell" hidden>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
     <aside id="sidebar" class="sidebar" aria-label="Main navigation">
-      <div class="sidebar-brand">
-        <svg class="brand-logo-sm" viewBox="0 0 64 64" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#DCEBE4"/>
-          <circle cx="32" cy="18" r="6" fill="#164E56"/>
-          <path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" stroke="#164E56" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        </svg>
-        <div>
-          <strong>ASDInsight</strong>
-          <span>Screening Support</span>
+      <div class="sidebar-top-row">
+        <div class="sidebar-brand">
+          <svg class="brand-logo-sm" viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="sideBrandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#818CF8"/>
+                <stop offset="100%" stop-color="#2DD4BF"/>
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="15" fill="#1E293B" stroke="rgba(148,163,184,0.28)" stroke-width="1.5"/>
+            <path d="M13 21v-8h8M43 13h8v8M13 43v8h8M51 43v8h-8" stroke="url(#sideBrandGrad)" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.72"/>
+            <path d="M32 18L21 29M32 18l11 11M21 29h22M21 29l-4 13M43 29l4-10M32 29v16M32 45l-8 8M32 45l8 8" stroke="url(#sideBrandGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+            <circle cx="32" cy="18" r="4.8" fill="#F8FAFC"/>
+            <circle cx="21" cy="29" r="3.4" fill="#6366F1" stroke="#F8FAFC" stroke-width="1.4"/>
+            <circle cx="43" cy="29" r="3.4" fill="#14B8A6" stroke="#F8FAFC" stroke-width="1.4"/>
+            <circle cx="32" cy="45" r="3.2" fill="#F8FAFC"/>
+          </svg>
+          <div class="sidebar-brand-text">
+            <strong>ASDInsight</strong>
+            <span>Motor Activity Research</span>
+          </div>
         </div>
+        <button type="button" id="sidebarCollapseBtn" class="sidebar-collapse-btn" aria-label="Collapse sidebar" title="Collapse or expand sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
       </div>
 
-      <nav class="sidebar-nav">
-        <button type="button" class="nav-item active" data-page="dashboardView" aria-current="page">Dashboard</button>
-        <button type="button" class="nav-item" data-page="videoAnalysisView">Video Analysis</button>
-        <button type="button" class="nav-item" data-page="howItWorksView">How It Works</button>
-        <button type="button" class="nav-item" data-page="researchView">Research &amp; Datasets</button>
-        <button type="button" class="nav-item" data-page="researchDemoView">Research Demo</button>
-        <button type="button" class="nav-item" data-page="researchEvalView">Research Evaluation</button>
-        <button type="button" class="nav-item" data-page="temporalEvalView">Model Benchmark (Task 4)</button>
-        <button type="button" class="nav-item" data-page="reportsView">Previous Reports</button>
-        <button type="button" class="nav-item" data-page="aboutView">About ASDInsight</button>
-        <button type="button" class="nav-item" data-page="settingsView">Settings</button>
+      <nav class="sidebar-nav" aria-label="Workspace navigation">
+        <div class="nav-group-label">Workspace</div>
+        <button type="button" class="nav-item active" data-page="dashboardView" aria-current="page" title="Dashboard">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+          </svg>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button type="button" class="nav-item" data-page="videoAnalysisView" title="Video Analysis">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="5" width="14" height="14" rx="2"/><polygon points="16.5 10 21.5 7 21.5 17 16.5 14 16.5 10"/>
+          </svg>
+          <span class="nav-label">Video Analysis</span>
+        </button>
+        <button type="button" class="nav-item" data-page="researchDemoView" title="Research Inference">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="6" cy="6" r="2.5"/><path d="M8.5 6h7M6 8.5v7M8.5 18h7M18 8.5v7M7.8 7.8l8.4 8.4"/>
+          </svg>
+          <span class="nav-label">Research Inference</span>
+        </button>
+
+        <div class="nav-group-label">Research</div>
+        <button type="button" class="nav-item" data-page="temporalEvalView" title="Model Evaluation">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19h16"/><rect x="6" y="10" width="3" height="9" rx="0.8"/><rect x="10.5" y="5" width="3" height="14" rx="0.8"/><rect x="15" y="12" width="3" height="7" rx="0.8"/>
+          </svg>
+          <span class="nav-label">Model Evaluation</span>
+        </button>
+        <button type="button" class="nav-item" data-page="researchEvalView" title="Legacy v1 Evaluation">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12h4l3-7 4 14 3-7h4"/>
+          </svg>
+          <span class="nav-label">Legacy v1 Evaluation</span>
+        </button>
+        <button type="button" class="nav-item" data-page="researchView" title="Dataset Explorer">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/><path d="M4 11.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>
+          </svg>
+          <span class="nav-label">Dataset Explorer</span>
+        </button>
+        <button type="button" class="nav-item" data-page="reportsView" title="Previous Reports">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>
+          </svg>
+          <span class="nav-label">Previous Reports</span>
+        </button>
+
+        <div class="nav-group-label">Information</div>
+        <button type="button" class="nav-item" data-page="howItWorksView" title="Methodology">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+          <span class="nav-label">Methodology</span>
+        </button>
+        <button type="button" class="nav-item" data-page="aboutView" title="About ASDInsight">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/>
+          </svg>
+          <span class="nav-label">About ASDInsight</span>
+        </button>
+        <button type="button" class="nav-item" data-page="settingsView" title="Settings">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span class="nav-label">Settings</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
         <div class="privacy-mini">
           <strong>Zero-Retention Media</strong>
-          <span>Raw uploaded videos deleted immediately after processing.</span>
+          <span>Uploaded videos are deleted immediately after processing.</span>
         </div>
-        <button type="button" id="logoutBtn" class="nav-item nav-logout">Logout</button>
+        <button type="button" id="logoutBtn" class="nav-item nav-logout" title="Logout">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span class="nav-label">Logout</span>
+        </button>
       </div>
     </aside>
 
     <div class="main-area">
       <header class="top-header">
         <div class="header-left">
-          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">&#9776;</button>
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
           <div>
-            <div class="page-kicker" id="headerKicker">Overview</div>
+            <div class="breadcrumb-line">
+              <span>ASDInsight</span>
+              <span class="breadcrumb-sep">/</span>
+              <span class="page-kicker" id="headerKicker">Overview</span>
+            </div>
             <h2 id="headerTitle">Dashboard</h2>
           </div>
         </div>
         <div class="header-right">
-          <span class="status-pill pill-seafoam" id="headerPrivacyPill">Ephemeral Storage Active</span>
+          <span class="status-pill pill-seafoam" id="headerPrivacyPill">Ephemeral Media</span>
           <span class="status-pill pill-outline" id="headerModelPill">Checking ML Status...</span>
           <div class="user-pill">
             <span class="avatar-badge" id="userInitialsBadge">--</span>
@@ -201,95 +346,190 @@
 
       <main class="content-container">
         <div class="global-disclaimer" role="alert">
-          <strong>Non-Diagnostic Research &amp; Screening Support Notice:</strong>
-          ASDInsight quantifies behavioral indicators from movement and gaze cues only. Behavioral indicators are
-          <strong>not</strong> equivalent to an autism diagnosis; always consult a qualified pediatric specialist or
-          developmental clinician for formal clinical evaluation.
+          <strong>Non-Diagnostic Research Scope:</strong>
+          ASDInsight quantifies movement indicators and offline motor activity research benchmarks only. Outputs are
+          <strong>not</strong> a medical or clinical autism diagnosis; consult a qualified specialist for formal evaluation.
         </div>
 
         <!-- PAGE 1: MAIN DASHBOARD -->
         <section id="dashboardView" class="page-view active">
           <div id="dashboardFeedback" class="feedback-banner" hidden></div>
+
           <div class="card hero-welcome-card">
             <div>
-              <span class="eyebrow">Welcome Back</span>
-              <h3 id="welcomeUserHeading">Welcome to ASDInsight</h3>
-              <p class="muted">
-                ASDInsight assists researchers and developmental specialists in analyzing structured and naturalistic
-                child interaction videos using OpenCV QA, MediaPipe landmark extraction, and interpretable behavioral
-                indicator engineering — strictly for non-diagnostic screening support.
+              <span class="eyebrow eyebrow-light">Research Workspace</span>
+              <h3 id="welcomeUserHeading">Movement Intelligence, Built for Research</h3>
+              <p class="hero-subtitle">
+                Interpret human movement through computer vision and participant-grouped machine learning. Compare verified
+                offline ROMP2D activity models or run MediaPipe quality checks and movement measurements on uploaded clips.
               </p>
+              <div class="hero-actions">
+                <button type="button" id="dashStartBtn" class="btn-primary">Analyze a Video</button>
+                <button type="button" class="btn-ghost-light" data-goto="researchDemoView">Explore Research Models</button>
+                <button type="button" class="btn-ghost-light" data-goto="temporalEvalView">View Model Performance</button>
+              </div>
             </div>
-            <button type="button" id="dashStartBtn" class="btn-primary">Start New Analysis</button>
+            <div class="hero-aside-stats">
+              <div class="hero-mini-badge">
+                <strong>Offline ROMP2D Registry</strong>
+                <span id="dashOfflineRegistryStatus">Checking local artifacts...</span>
+              </div>
+              <div class="hero-mini-badge">
+                <strong>Live Video Classification</strong>
+                <span>Unavailable · QA &amp; metrics active</span>
+              </div>
+            </div>
           </div>
 
-          <div class="kpi-grid">
-            <article class="card kpi-card kpi-cta" id="cardStartAnalysis">
-              <span class="kpi-label">Action</span>
-              <strong class="kpi-value">Start New Analysis</strong>
-              <p class="muted small">Upload an MP4, MOV, AVI, or WEBM clip with automatic QA checks.</p>
-              <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Go to Video Analysis &rarr;</button>
+          <!-- 6-Metric Verified Research Snapshot -->
+          <div class="achievement-grid" aria-label="Verified research snapshot">
+            <article class="ach-card">
+              <span class="ach-label">MMASD Clips</span>
+              <strong class="ach-value">1,693</strong>
+              <span class="ach-note">Research snapshot</span>
             </article>
-
-            <article class="card kpi-card">
-              <span class="kpi-label">Total Analyses Performed</span>
-              <strong class="kpi-value" id="dashTotalAnalyses">0</strong>
-              <p class="muted small">Derived analyses saved under your account (raw video never stored).</p>
+            <article class="ach-card">
+              <span class="ach-label">Participants</span>
+              <strong class="ach-value">32</strong>
+              <span class="ach-note">Grouped splits</span>
             </article>
-
-            <article class="card kpi-card">
-              <span class="kpi-label">Recent Reports</span>
-              <strong class="kpi-value" id="dashRecentCount">0</strong>
-              <p class="muted small">Exportable to PDF, standalone HTML, and JSON anytime.</p>
-              <button type="button" class="btn-link" data-goto="reportsView">View Previous Reports &rarr;</button>
+            <article class="ach-card">
+              <span class="ach-label">Activity Classes</span>
+              <strong class="ach-value">11</strong>
+              <span class="ach-note">Non-diagnostic</span>
             </article>
-
-            <article class="card kpi-card">
-              <span class="kpi-label">Behavioral Indicators Analyzed</span>
-              <strong class="kpi-value" id="dashIndicatorsSummary">4 Core + 1 Exploratory</strong>
-              <p class="muted small">Gaze/Head, Repetitive Motion, Gestures, Conditional RTN, Exploratory Affect.</p>
+            <article class="ach-card">
+              <span class="ach-label">Benchmark Models</span>
+              <strong class="ach-value">6</strong>
+              <span class="ach-note">Task 4 suite</span>
+            </article>
+            <article class="ach-card">
+              <span class="ach-label">Datasets Explored</span>
+              <strong class="ach-value">6</strong>
+              <span class="ach-note">Modular adapters</span>
+            </article>
+            <article class="ach-card ach-highlight">
+              <span class="ach-label">Task 18 Macro-F1</span>
+              <strong class="ach-value">79.69%</strong>
+              <span class="ach-note">Offline ROMP2D · 8 partitions</span>
             </article>
           </div>
 
+          <!-- Dual Separated Workflow Cards -->
+          <div class="workflow-duo-grid">
+            <article class="card workflow-card wf-mediapipe">
+              <div>
+                <div class="workflow-card-head">
+                  <div>
+                    <span class="eyebrow eyebrow-teal">Workflow B · MediaPipe Pose 33</span>
+                    <h3>Video Analysis</h3>
+                  </div>
+                  <span class="wf-icon-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2.5" y="5" width="14" height="14" rx="2"/><polygon points="16.5 10 21.5 7 21.5 17 16.5 14 16.5 10"/>
+                    </svg>
+                  </span>
+                </div>
+                <p class="muted small">Upload a short clip to run container validation, quality gating, and MediaPipe landmark measurements with automatic raw-media deletion.</p>
+                <ul class="wf-bullet-list">
+                  <li>Upload &amp; inspect MP4, MOV, AVI, or WEBM clips</li>
+                  <li>Extract gaze, pose, gesture, and movement metrics</li>
+                  <li>Export server-verified PDF, HTML, and JSON reports</li>
+                  <li>Live activity classification remains disabled (HTTP 422)</li>
+                </ul>
+              </div>
+              <div class="wf-card-footer">
+                <span class="status-pill pill-seafoam">QA &amp; Metrics Ready</span>
+                <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Open Video Analysis &rarr;</button>
+              </div>
+            </article>
+
+            <article class="card workflow-card wf-romp" id="researchActivityDashCard">
+              <div>
+                <div class="workflow-card-head">
+                  <div>
+                    <span class="eyebrow">Workflow A · MMASD ROMP2D (SMPL-24)</span>
+                    <h3>Offline Research Inference</h3>
+                  </div>
+                  <span class="wf-icon-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="6" cy="6" r="2.5"/><path d="M8.5 6h7M6 8.5v7M8.5 18h7M18 8.5v7"/>
+                    </svg>
+                  </span>
+                </div>
+                <p class="muted small">Inspect SHA-256 verified offline activity models (Task 18 SVM-255, Task 17 calibrated RF-243, and legacy v1) strictly separated from live video uploads.</p>
+                <ul class="wf-bullet-list">
+                  <li>Domain-checked ROMP2D inputs &amp; opaque sample tokens</li>
+                  <li>Calibrated RF probabilities (<code>T=0.6387</code>) vs. raw SVM margins</li>
+                  <li>Full Task 4 &amp; Task 17–19 evaluation provenance</li>
+                  <li>Diagnostic model remains unavailable</li>
+                </ul>
+              </div>
+              <div class="wf-card-footer">
+                <div class="research-pill-group">
+                  <span class="status-pill pill-warn" id="dashRaAsdStatusPill">ASD Diagnostic: Unavailable</span>
+                  <span class="status-pill pill-outline" id="dashRaModelStatusPill">Activity Model: Checking...</span>
+                </div>
+                <button type="button" class="btn-secondary btn-sm" data-goto="researchDemoView">Open Research Demo &rarr;</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- Compact Model Performance Snapshot + Recent Reports -->
           <div class="two-col-grid">
             <article class="card">
-              <h3>ML Pipeline &amp; Model Status</h3>
-              <p id="dashModelDetail" class="muted">Inspecting local model artifacts...</p>
-              <div class="mini-stat-line">
-                <span>Local Datasets Detected (<code>data/raw/</code>):</span>
-                <strong id="dashDatasetCount">—</strong>
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Verified Benchmark Snapshot</span>
+                  <h3>Task 4 Model Comparison (Macro-F1)</h3>
+                </div>
+                <button type="button" class="btn-link" data-goto="temporalEvalView">Full Evaluation &rarr;</button>
               </div>
-              <button type="button" class="btn-secondary btn-sm" data-goto="researchView">Inspect Datasets &amp; Limitations</button>
+              <div id="dashMiniPerfWrap" class="dash-mini-bars">
+                <div class="skeleton-line"></div>
+                <div class="skeleton-line" style="width:88%"></div>
+                <div class="skeleton-line" style="width:76%"></div>
+              </div>
+              <p class="muted small mt-14">Offline MMASD ROMP2D only (3-fold participant-grouped CV). Not live video accuracy.</p>
             </article>
 
             <article class="card">
-              <h3>Recent Reports</h3>
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Account History</span>
+                  <h3>Recent Reports</h3>
+                </div>
+                <button type="button" class="btn-link" data-goto="reportsView">View All &rarr;</button>
+              </div>
               <div id="dashRecentList" class="recent-list">
                 <p class="muted small">No analyses recorded yet for this account. Run your first Video Analysis to populate history.</p>
               </div>
             </article>
           </div>
 
-          <!-- Compact Summary Card on Dashboard linking to Dedicated Research Demo Page -->
-          <article class="card research-activity-card" id="researchActivityDashCard">
-            <div class="section-head">
-              <div>
-                <span class="eyebrow">Experimental Research Module · Non-Diagnostic</span>
-                <h3>MMASD 11-Class Motor Activity Recognition</h3>
-                <p class="muted small">
-                  Explore the verified MMASD ROMP 2D experimental model on your own saved analyses or structured 27-feature payloads in a dedicated, clearly labeled research demonstration workspace.
-                </p>
-              </div>
-              <div class="research-pill-group">
-                <span class="status-pill pill-warn" id="dashRaAsdStatusPill">ASD Diagnostic Model: Unavailable</span>
-                <span class="status-pill pill-outline" id="dashRaModelStatusPill">Activity Model: Checking...</span>
-              </div>
-            </div>
-            <div class="actions-bar">
-              <button type="button" class="btn-secondary btn-sm" data-goto="researchDemoView">Open Research Demonstration &rarr;</button>
-              <button type="button" class="btn-secondary btn-sm" data-goto="temporalEvalView">Open Temporal Model Benchmark &rarr;</button>
-            </div>
-          </article>
+          <!-- Compact Live Workspace Status Row -->
+          <div class="kpi-grid">
+            <article class="card kpi-card">
+              <span class="kpi-label">Saved Analyses</span>
+              <strong class="kpi-value" id="dashTotalAnalyses">0</strong>
+              <p class="muted small">Derived summaries scoped to your account.</p>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Recent Reports</span>
+              <strong class="kpi-value" id="dashRecentCount">0</strong>
+              <p class="muted small">Exportable as PDF, HTML, or JSON.</p>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Movement Domains</span>
+              <strong class="kpi-value" id="dashIndicatorsSummary">4 Core + 1 Exploratory</strong>
+              <p class="muted small">Gaze, repetitive motion, gestures, RTN, affect.</p>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Local Datasets &amp; Pipeline</span>
+              <strong class="kpi-value" id="dashDatasetCount">—</strong>
+              <p class="muted small" id="dashModelDetail">Inspecting local model artifacts...</p>
+            </article>
+          </div>
         </section>
 
         <!-- PAGE 2: DEDICATED VIDEO UPLOAD & ANALYSIS -->
@@ -307,8 +547,8 @@
               <label class="dropzone" for="videoFileInput" id="videoDropzone">
                 <input id="videoFileInput" type="file" accept=".mp4,.mov,.avi,.webm" />
                 <svg class="upload-icon" viewBox="0 0 48 48" aria-hidden="true">
-                  <rect x="6" y="10" width="36" height="28" rx="6" fill="#DCEBE4" stroke="#164E56" stroke-width="2.5"/>
-                  <path d="M24 30V18m0 0l-5 5m5-5l5 5" stroke="#164E56" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  <rect x="6" y="10" width="36" height="28" rx="6" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2.5"/>
+                  <path d="M24 30V18m0 0l-5 5m5-5l5 5" stroke="#4F46E5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                 </svg>
                 <span class="dropzone-title" id="dropzoneTitle">Drag &amp; drop a video clip here, or click to browse</span>
                 <span class="dropzone-hint">Supported formats: MP4, MOV, AVI, WEBM · Privacy-first zero-retention temporary decoding</span>
@@ -1170,6 +1410,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=0.4.0"></script>
+  <script src="/static/app.js?v=22a"></script>
 </body>
 </html>

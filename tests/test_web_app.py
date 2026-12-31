@@ -234,18 +234,18 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     assert fav_resp.status_code == 200
     assert "image/svg+xml" in fav_resp.headers["content-type"]
     assert "<svg" in fav_resp.text
-    assert "#164E56" in fav_resp.text
-    assert "#F7F7F0" in fav_resp.text
+    assert "#0F172A" in fav_resp.text
+    assert "#4F46E5" in fav_resp.text
 
     css_resp = client.get("/static/styles.css")
     assert css_resp.status_code == 200
     for token in (
-        "--primary: #164E56",
-        "--secondary: #8FAF9D",
-        "--bg: #F7F7F0",
-        "--card: #FFFFFF",
-        "--accent: #DCEBE4",
-        "--text: #263238",
+        "--navy: #0F172A",
+        "--indigo: #4F46E5",
+        "--teal: #0D9488",
+        "--violet: #8B5CF6",
+        "--bg: #F8FAFC",
+        "--muted: #64748B",
     ):
         assert token in css_resp.text
 
@@ -255,8 +255,8 @@ def test_frontend_routes_health_and_ephemeral_video_cleanup(tmp_path: Path) -> N
     assert "/api/v1/auth/login" in js_resp.text
     assert "/api/v1/analyze/video/quality-check" in js_resp.text
     assert "renderAnalysisResult" in js_resp.text
-    assert "#164E56" in js_resp.text
-    assert "#8FAF9D" in js_resp.text
+    assert "#4F46E5" in js_resp.text
+    assert "#0D9488" in js_resp.text
 
     health = client.get("/api/v1/health").json()
     assert health["status"] == "ok"

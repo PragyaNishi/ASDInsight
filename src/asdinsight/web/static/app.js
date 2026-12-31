@@ -1,20 +1,21 @@
 (() => {
   const PAGE_TITLES = {
-    dashboardView: ["Overview", "Dashboard"],
-    videoAnalysisView: ["Ephemeral Processing", "Video Upload & Analysis"],
+    dashboardView: ["Workspace", "Dashboard"],
+    videoAnalysisView: ["Workspace", "Video Analysis"],
     resultsView: ["Pipeline Output", "Behavioral Results"],
-    howItWorksView: ["Methodology", "How It Works"],
-    researchView: ["Academic Foundations", "Research & Datasets"],
-    researchDemoView: ["Experimental Research", "MMASD Activity Demo"],
-    researchEvalView: ["Offline Evaluation", "Research Evaluation"],
-    temporalEvalView: ["Offline ROMP2D Benchmark", "Research Model Evaluation"],
-    reportsView: ["Account Archive", "Previous Reports"],
-    aboutView: ["Clinical & Ethical Scope", "About ASDInsight"],
-    settingsView: ["Preferences & Security", "Settings"],
+    howItWorksView: ["Information", "Methodology"],
+    researchView: ["Research", "Dataset Explorer"],
+    researchDemoView: ["Workspace", "Research Inference"],
+    researchEvalView: ["Research", "Legacy v1 Evaluation"],
+    temporalEvalView: ["Research", "Model Evaluation"],
+    reportsView: ["Research", "Previous Reports"],
+    aboutView: ["Information", "About ASDInsight"],
+    settingsView: ["Information", "Settings"],
   };
 
   let authMode = "signin";
   let currentUser = null;
+  let sessionGeneration = 0;
   let selectedVideoFile = null;
   let previewObjectUrl = null;
   let currentResult = null;
@@ -270,6 +271,7 @@
   }
 
   function clearSensitiveClientState() {
+    sessionGeneration += 1;
     currentUser = null;
     clearSelectedVideo();
     clearResultsViewDom();
@@ -454,6 +456,8 @@
     document.getElementById("headerKicker").textContent = kicker;
     document.getElementById("headerTitle").textContent = title;
     sidebar.classList.remove("open");
+    const bd = document.getElementById("sidebarBackdrop");
+    if (bd) bd.hidden = true;
     document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", "false");
 
     if (pageId === "dashboardView") loadDashboard();
@@ -480,6 +484,39 @@
   document.getElementById("mobileMenuBtn").addEventListener("click", () => {
     const isOpen = sidebar.classList.toggle("open");
     document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", String(isOpen));
+    const bd = document.getElementById("sidebarBackdrop");
+    if (bd) bd.hidden = !isOpen;
+  });
+
+  const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+  if (sidebarBackdrop) {
+    sidebarBackdrop.addEventListener("click", () => {
+      sidebar.classList.remove("open");
+      sidebarBackdrop.hidden = true;
+      document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", "false");
+    });
+  }
+
+  const sidebarCollapseBtn = document.getElementById("sidebarCollapseBtn");
+  if (sidebarCollapseBtn) {
+    try {
+      if (localStorage.getItem("asdinsight_sidebar_collapsed") === "1") {
+        appShell.classList.add("sidebar-collapsed");
+      }
+    } catch { /* ignore storage restrictions */ }
+    sidebarCollapseBtn.addEventListener("click", () => {
+      const collapsed = appShell.classList.toggle("sidebar-collapsed");
+      sidebarCollapseBtn.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
+      try { localStorage.setItem("asdinsight_sidebar_collapsed", collapsed ? "1" : "0"); } catch { /* ignore */ }
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sidebar.classList.contains("open")) {
+      sidebar.classList.remove("open");
+      if (sidebarBackdrop) sidebarBackdrop.hidden = true;
+      document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", "false");
+    }
   });
 
   async function enterAuthenticatedApp(user) {
@@ -510,9 +547,11 @@
   // ---------------- DASHBOARD ----------------
 
   async function loadDashboard() {
+    const gen = sessionGeneration;
     try {
       const data = await apiJson("/api/v1/dashboard");
-      document.getElementById("welcomeUserHeading").textContent = `Welcome, ${data.user.full_name}`;
+      if (gen !== sessionGeneration) return;
+      document.getElementById("welcomeUserHeading").textContent = "Movement Intelligence, Built for Research";
       document.getElementById("dashTotalAnalyses").textContent = String(data.total_analyses);
       document.getElementById("dashRecentCount").textContent = String(data.recent_reports.length);
       document.getElementById("dashIndicatorsSummary").textContent =
@@ -549,9 +588,13 @@
         });
       }
 
-      // Independently fetch isolated MMASD research activity-recognition status
+      // Independently fetch isolated MMASD research activity-recognition status & registry snapshot
+      if (gen !== sessionGeneration || !currentUser) return;
       await loadResearchActivityStatus();
+      if (gen !== sessionGeneration || !currentUser) return;
+      loadDashboardResearchExtras();
     } catch (err) {
+      if (gen !== sessionGeneration) return;
       if (!handleAuthExpired(err)) {
         showBanner(document.getElementById("dashboardFeedback"), `Could not load dashboard: ${err.message}`);
       }
@@ -632,8 +675,10 @@
     const discEl = document.getElementById("raDisclaimerText");
     const tmplBtn = document.getElementById("raLoadTemplateBtn");
 
+    const gen = sessionGeneration;
     try {
       const st = await apiJson("/api/v1/research/activity/status");
+      if (gen !== sessionGeneration) return;
       researchActivityStatus = st;
       const asdLabel = st.asd_diagnostic_model_status === "unavailable"
         ? "ASD Diagnostic Model: Unavailable"
@@ -701,6 +746,7 @@
       }
       updateResearchPredictButtonState();
     } catch (err) {
+      if (gen !== sessionGeneration) return;
       if (handleAuthExpired(err)) return;
       researchActivityStatus = null;
       modelPill.textContent = "Activity Model: Status Unavailable";
@@ -1832,16 +1878,16 @@
     const lines = edges.map(([u, v]) => {
       const [x1, y1] = coords[u];
       const [x2, y2] = coords[v];
-      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${poseOk ? "#8FAF9D" : "#D4E0DA"}" stroke-width="3" stroke-linecap="round"/>`;
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${poseOk ? "#0D9488" : "#CBD5E1"}" stroke-width="3" stroke-linecap="round"/>`;
     }).join("");
     const maxS = sal ? Math.max(0.05, ...Object.values(sal)) : 1.0;
     const dots = Object.entries(coords).map(([name, [cx, cy]]) => {
       let r = 6.5;
-      let fill = poseOk ? "#164E56" : "#C6D4CE";
+      let fill = poseOk ? "#4F46E5" : "#CBD5E1";
       if (sal && name in sal) {
         const w = Number(sal[name]);
         r = 5.5 + (w / maxS) * 7.5;
-        fill = w > 0 ? "#164E56" : "#8FAF9D";
+        fill = w > 0 ? "#4F46E5" : "#0D9488";
       }
       return `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${fill}" stroke="#FFFFFF" stroke-width="2"><title>${esc(name)}</title></circle>`;
     }).join("");
@@ -2392,10 +2438,10 @@
   }
 
   function f1CellStyle(v) {
-    if (v < 0.60) return "background:#FDF1DC;color:#7A4E0B;font-weight:700;";
-    if (v < 0.72) return "background:#F2F6F5;color:#274449;";
-    if (v < 0.82) return "background:#DCEBE4;color:#164E56;font-weight:600;";
-    return "background:#164E56;color:#FFFFFF;font-weight:600;";
+    if (v < 0.60) return "background:#FEF3C7;color:#92400E;font-weight:700;";
+    if (v < 0.72) return "background:#F1F5F9;color:#334155;";
+    if (v < 0.82) return "background:#EEF2FF;color:#3730A3;font-weight:600;";
+    return "background:#4F46E5;color:#FFFFFF;font-weight:600;";
   }
 
   function renderTemporalModelDetails(modelName) {
@@ -2632,6 +2678,49 @@
     } finally {
       isTemporalEvalLoading = false;
       loading.hidden = true;
+    }
+  }
+
+  async function loadDashboardResearchExtras() {
+    const gen = sessionGeneration;
+    if (!currentUser) return;
+    const regEl = document.getElementById("dashOfflineRegistryStatus");
+    const perfWrap = document.getElementById("dashMiniPerfWrap");
+    try {
+      const reg = await apiJson("/api/v1/research/models");
+      if (gen !== sessionGeneration || !currentUser) return;
+      const readyCount = (reg.models || []).filter((m) => m.supports_offline_predict && m.availability === "ready").length;
+      if (regEl) {
+        regEl.textContent = readyCount > 0
+          ? `${readyCount} verified local model${readyCount === 1 ? "" : "s"} ready`
+          : "No local offline artifacts present";
+      }
+    } catch {
+      if (regEl && currentUser) regEl.textContent = "Registry unavailable";
+    }
+    if (!perfWrap || !currentUser) return;
+    try {
+      const te = await apiJson("/api/v1/research/temporal-evaluation");
+      if (!te.available || !(te.models || []).length) {
+        perfWrap.innerHTML = "<p class='muted small'>Offline Task 4 benchmark report is unavailable in this environment.</p>";
+        return;
+      }
+      const sorted = [...te.models].sort((a, b) => (b.macro_f1 || 0) - (a.macro_f1 || 0));
+      const topVal = sorted[0].macro_f1 || 0;
+      perfWrap.innerHTML = sorted.map((m) => {
+        const val = Number(m.macro_f1 || 0);
+        const pct = (val * 100).toFixed(2);
+        const label = m.display_name || m.model_name;
+        return `
+          <div class="dash-bar-row">
+            <span class="dash-bar-name" title="${esc(label)}">${esc(label)}</span>
+            <div class="dash-bar-track"><div class="dash-bar-fill ${val === topVal ? "is-top" : ""}" style="width:${Math.max(4, Math.min(100, val * 100)).toFixed(1)}%"></div></div>
+            <span class="dash-bar-val">${pct}%</span>
+          </div>
+        `;
+      }).join("");
+    } catch {
+      perfWrap.innerHTML = "<p class='muted small'>Could not load benchmark snapshot right now.</p>";
     }
   }
 

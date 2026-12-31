@@ -344,7 +344,35 @@
         "GitHub Actions runs for Tasks 17-20 remain queued on GitHub (not yet completed).",
         "Sample smoke outputs come from full-cohort-fitted models and must NOT be cited as held-out evaluation accuracy."
       ],
-      "next_stage": "22_frontend_integration"
+      "next_stage": "22A"
+    },
+    "22A": {
+      "status": "COMPLETE_AWAITING_REVIEW",
+      "objective": "Premium visual identity, Midnight Navy/Indigo/Teal design system, split-screen authentication, collapsible grouped sidebar, redesigned Dashboard, consistent existing-page styling, real Chrome QA across 5 viewports, and logout session-generation race fix.",
+      "files_changed": [
+        "src/asdinsight/web/app.py",
+        "src/asdinsight/web/static/index.html",
+        "src/asdinsight/web/static/styles.css",
+        "src/asdinsight/web/static/app.js",
+        "tests/test_web_app.py"
+      ],
+      "screenshots": [
+        "docs/presentation/screenshots/task22a/01_auth_desktop_1440.png",
+        "docs/presentation/screenshots/task22a/02_dashboard_desktop_1440.png",
+        "docs/presentation/screenshots/task22a/03_sidebar_collapsed_1280.png",
+        "docs/presentation/screenshots/task22a/04_model_eval_desktop_1440.png",
+        "docs/presentation/screenshots/task22a/05_video_analysis_desktop_1440.png",
+        "docs/presentation/screenshots/task22a/06_dashboard_mobile_390.png",
+        "docs/presentation/screenshots/task22a/07_mobile_drawer_390.png",
+        "docs/presentation/screenshots/task22a/08_auth_mobile_390.png"
+      ],
+      "bugs_fixed": [
+        "Added missing .qa-chip and .te-bar-* styles discovered visually in Model Evaluation screenshot.",
+        "Tightened auth-showcase vertical padding so 1440x900 desktop auth fits above the fold with zero scrollbar.",
+        "Prevented mobile chip wrapping on 390px auth screen.",
+        "Added monotonic sessionGeneration guard in app.js eliminating stale 401 logout->demo-login session-expiry race."
+      ],
+      "next_stage": "22B_research_inference_studio_and_charts"
     }
   }
 }

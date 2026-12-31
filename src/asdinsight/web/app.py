@@ -124,11 +124,19 @@ class _AuthRateLimiter:
         return None
 _FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-    '<rect width="64" height="64" rx="14" fill="#164E56"/>'
-    '<circle cx="32" cy="18" r="6" fill="#F7F7F0"/>'
-    '<path d="M18 32c6-4 22-4 28 0M32 24v18M22 50l10-8 10 8" '
-    'stroke="#DCEBE4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
-    "</svg>"
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0%" stop-color="#4F46E5"/><stop offset="100%" stop-color="#0D9488"/>'
+    '</linearGradient></defs>'
+    '<rect width="64" height="64" rx="15" fill="#0F172A"/>'
+    '<path d="M13 21v-8h8M43 13h8v8M13 43v8h8M51 43v8h-8" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.65"/>'
+    '<path d="M32 18L21 29M32 18l11 11M21 29l22 0M21 29l-4 13M43 29l4-10M32 29v16M32 45l-8 8M32 45l8 8" '
+    'stroke="url(#g)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    '<circle cx="32" cy="18" r="4.8" fill="#F8FAFC"/>'
+    '<circle cx="21" cy="29" r="3.4" fill="#4F46E5" stroke="#F8FAFC" stroke-width="1.5"/>'
+    '<circle cx="43" cy="29" r="3.4" fill="#0D9488" stroke="#F8FAFC" stroke-width="1.5"/>'
+    '<circle cx="47" cy="19" r="3" fill="#8B5CF6" stroke="#F8FAFC" stroke-width="1.3"/>'
+    '<circle cx="32" cy="45" r="3.2" fill="#F8FAFC"/>'
+    '</svg>'
 )
 
 
