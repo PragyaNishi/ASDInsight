@@ -21,9 +21,9 @@
 
 ## Overview
 
-**ASDInsight** is an end-to-end AI/ML research prototype that combines computer vision, temporal feature engineering, machine learning, and a web-based research interface.
+**ASDInsight** is an end-to-end AI/ML research prototype that combines computer vision, a modular multi-dataset adapter architecture, temporal feature engineering, machine learning, and a web-based research interface.
 
-The platform extracts interpretable movement measurements from videos and benchmarks non-diagnostic motor activity recognition using skeleton sequences.
+The platform extracts interpretable movement measurements from videos, integrates heterogeneous human movement and behavioural research datasets without improperly merging incompatible schemas, and benchmarks non-diagnostic motor activity recognition using skeleton sequences.
 
 The project addresses three important challenges in human movement analysis:
 
@@ -33,9 +33,9 @@ The project addresses three important challenges in human movement analysis:
 
 <div align="center">
 
-| **1,693** | **32** | **11** | **6** | **79.69%** |
-| :---: | :---: | :---: | :---: | :---: |
-| MMASD Clips | Participants | Activity Classes | Benchmark Models | Best Task 18 Mean Macro-F1 |
+| **6** | **1,693** | **32** | **11** | **6** | **79.69%** |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| Dataset Sources Explored | MMASD Clips | Participants | Activity Classes | Benchmark Models | Best Task 18 Mean Macro-F1 |
 
 </div>
 
@@ -81,6 +81,7 @@ The screenshots below show the functioning application at Task 12A, **before** t
 
 ## Key Capabilities
 
+- **Multi-Dataset Adapter Infrastructure:** Modular dataset-specific adapters, heterogeneous annotation and format validation (skeleton JSON/NPZ, gaze CSV, event XML), landmark harmonization and normalization, local inventory auditing, and fail-closed authorization/schema guards for Enhanced-MMASD.
 - **Computer Vision Pipeline:** Validated video upload and container inspection, OpenCV-based decoding, video-quality assessment, MediaPipe landmark extraction, interpretable movement measurements, and temporary raw-media cleanup.
 - **Temporal Feature Engineering:** Canonical skeleton representations, coordinate normalization, joint-angle calculation, velocity and movement statistics, rhythmic motion descriptors, mask-aware temporal preprocessing, and targeted kinematic feature refinement.
 - **Research Machine Learning:** Six classical and temporal model benchmarks, participant-grouped cross-validation, targeted class discrimination, regularized model optimization, verified local trained-model inference, and separate probability calibration with abstention support.
@@ -141,9 +142,59 @@ The offline model registry verifies trusted artifacts, feature schemas, and clas
 
 ---
 
-## Data and Representation
+## Multi-Dataset Research Ecosystem
 
-The primary benchmark uses derived MMASD ROMP2D skeleton data:
+ASDInsight explores **six** publicly documented human movement, visual attention, and behavioural research datasets to investigate data compatibility, temporal movement representation, annotation quality, and reproducible machine learning.
+
+The project incorporates a modular dataset-adapter architecture that separates dataset-specific formats from downstream feature extraction and evaluation.
+
+### Dataset Portfolio
+
+| Dataset | Modality | Available Scope *(Verified Locally)* | Research Contribution | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **MMASD** | ROMP2D skeleton sequences | `1,693` clips, `32` participants, `11` activity classes | Primary motor activity recognition, temporal feature engineering, and ML benchmarking | Training and evaluation |
+| **DREAM** | Kinect v2 3D upper-body skeleton sessions (no hips), gaze vectors, ADOS pre-test metadata | `3,123` local JSON files (`3,126` total files on disk; `61` children in published cohort) | Skeleton-format compatibility and movement-data investigation | Locally integrated *(not used in MMASD scores)* |
+| **ChildPlay Gaze** | Clip-level gaze target annotations | `401` parsed clip records (`409` CSV / `414` total files; `95` video-ID proxies; `0` frames) | Visual attention and gaze annotation research | Metadata available |
+| **SSBD** | Temporal behavioural XML annotations | `133` annotated intervals across `75` video IDs (`75` XML / `80` total files; `0` frames) | Behavioural event annotation and temporal compatibility investigation | Metadata available |
+| **MMDB / Response-to-Name** | Multimodal behavioural and response annotations | `0` local files (`empty_directory`) | Potential future response-to-name research | Access pending |
+| **Enhanced-MMASD (MMASD+)** | MediaPipe-derived skeleton CSVs | `0` local files; dataset license & `75`-column coordinate schema unverified | Potential cross-domain evaluation and MediaPipe-native training | Authorization pending |
+
+### Dataset Integration Architecture
+
+```mermaid
+flowchart TD
+    A["MMASD Skeleton Sequences"] --> AD["Dataset-Specific Adapters"]
+    B["DREAM Session Data"] --> AD
+    C["ChildPlay Gaze Metadata"] --> AD
+    D["SSBD Annotations"] --> AD
+
+    E["MMDB / RTN"] -. "Access Pending" .-> FUT["Future Research"]
+    F["Enhanced-MMASD"] -. "Authorization & Schema Pending" .-> FUT
+
+    AD --> VAL["Schema & Data Quality Validation"]
+    VAL --> INV["Dataset Inventory & Modality Assessment"]
+    VAL --> M["Compatible MMASD Motor Activity Sequences"]
+    M --> FE["Temporal Feature Engineering"]
+    FE --> ML["ML Training & Grouped Evaluation"]
+```
+
+Dataset-specific representations are retained where necessary rather than incorrectly merging incompatible activity labels, coordinate conventions, or annotation formats.
+
+### Dataset Engineering Contributions
+
+- Implemented modular dataset-specific adapters across heterogeneous skeleton, gaze, and event formats.
+- Validated dataset availability, empty-directory safeguards, and local file integrity.
+- Preserved participant and session identifiers for leak-free grouped evaluation.
+- Implemented landmark harmonization and body-relative coordinate normalization.
+- Investigated missing-joint, hip-absence (DREAM), and coordinate-schema differences.
+- Separated usable training sequences from metadata-only sources (`ChildPlay Gaze`, `SSBD`).
+- Enforced cross-domain `ROMP2D ≠ MediaPipe` compatibility checks server-side.
+- Implemented fail-closed authorization and schema-verification safeguards for Enhanced-MMASD (`ASD_Label` stripped, zero silent defaults).
+- Established reproducible local dataset and model artifact checksum handling.
+
+### Primary Machine Learning Dataset
+
+**MMASD ROMP2D** is the sole source of the supervised motor activity recognition benchmark metrics reported below, because it offers locally available skeleton sequences with compatible 11-class activity labels and participant identifiers.
 
 | Dataset Characteristic | Amount |
 | :--- | :---: |
@@ -158,15 +209,20 @@ The primary benchmark uses derived MMASD ROMP2D skeleton data:
 | Representation | Purpose |
 | :--- | :--- |
 | **SMPL-ROMP2D skeleton sequences** | Offline motor activity recognition |
-| **Canonical 15-joint, 64-frame sequences** | Temporal neural-network and feature extraction experiments |
-| **255-dimensional feature representation** | Task 18 targeted kinematic SVM |
-| **243-dimensional feature representation** | Task 17 calibrated RF and regularized SVM candidates |
-| **102 common pose features** | Cross-domain compatibility research *(source-domain benchmark only)* |
-| **MediaPipe Pose 33** | Video extraction and future target-domain training infrastructure |
+| **Canonical 15-joint, 64-frame sequences** | Temporal neural-network experiments |
+| **255-dimensional representation** | Task 18 optimized kinematic classifier |
+| **243-dimensional representation** | Task 17 calibrated RF and regularized SVM candidates |
+| **102-dimensional common pose representation** | Cross-domain compatibility investigation *(source-domain benchmark only)* |
+| **MediaPipe Pose 33** | Video landmark extraction and future native model development |
 
-The local research inventory additionally contains DREAM session data, ChildPlay_Gaze and SSBD metadata, and an unpopulated `MMDB_RTN` directory. These datasets are not combined with MMASD to fabricate a larger activity-recognition or clinical classification dataset.
+### Dataset Compatibility and Scientific Boundaries
 
-Raw MMASD participant videos are not available locally. **Enhanced-MMASD (MMASD+)** is a potential target-domain skeleton source, but its dataset-use permission (no GitHub root `LICENSE`) and reported 75-column coordinate schema remain unresolved. No Enhanced-MMASD training data has been acquired.
+- The six-dataset portfolio is **not** merged into one supervised training dataset.
+- **MMASD** alone drives all reported motor activity recognition benchmark scores.
+- **DREAM**, **ChildPlay Gaze**, and **SSBD** contribute exclusively to dataset integration, format inspection, annotation research, and multimodal compatibility investigation.
+- **MMDB / Response-to-Name** and **Enhanced-MMASD (MMASD+)** remain unavailable for verified local model training.
+- Raw MMASD participant videos are not available locally; no incompatible labels, missing videos, synthetic participants, or invented samples are used to inflate training data.
+- None of the current dataset integrations establish a clinically validated ASD-versus-typically-developing classification task.
 
 <details>
 <summary><strong>View the 11 MMASD motor activity classes</strong></summary>
@@ -475,10 +531,12 @@ The application is intended for local research demonstration rather than product
 
 ## Research References
 
-- [MMASD: A Multimodal Dataset for Autism Intervention Analysis](https://arxiv.org/abs/2306.08243)
-- [Official MMASD Dataset Project](https://github.com/Li-Jicheng/MMASD-A-Multimodal-Dataset-for-Autism-Intervention-Analysis)
-- [MMASD+ Research Paper](https://arxiv.org/abs/2408.15077)
-- [Enhanced-MMASD Repository](https://github.com/pavanravva/Enhanced-MMASD)
+- **MMASD:** [MMASD: A Multimodal Dataset for Autism Intervention Analysis](https://arxiv.org/abs/2306.08243) · [Official Repository](https://github.com/Li-Jicheng/MMASD-A-Multimodal-Dataset-for-Autism-Intervention-Analysis)
+- **Enhanced-MMASD (MMASD+):** [MMASD+ Research Paper](https://arxiv.org/abs/2408.15077) · [Repository](https://github.com/pavanravva/Enhanced-MMASD)
+- **DREAM:** [Billing et al., *PLOS ONE* (2020) — The DREAM Dataset](https://doi.org/10.1371/journal.pone.0236939)
+- **ChildPlay Gaze:** [Idiap ChildPlay Gaze Dataset Portal](https://www.idiap.ch/en/dataset/childplay-gaze) · [Official GeomGaze Repository](https://github.com/idiap/geomgaze)
+- **SSBD:** [Rajagopalan et al., ICCV (2013) — Official Dataset Page](https://rolandgoecke.net/research/datasets/ssbd/)
+- **MMDB / Response-to-Name:** [Rehg et al., CVPR (2013) — Decoding Children's Social Behavior](https://doi.org/10.1109/CVPR.2013.438)
 
 *These references acknowledge upstream research. They do not imply endorsement or permission to redistribute restricted human-subject data.*
 
