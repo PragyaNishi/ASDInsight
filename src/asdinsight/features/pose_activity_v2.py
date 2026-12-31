@@ -584,6 +584,14 @@ def _split_and_resample_joint(
         if len(ts_arr) < 2:
             continue
 
+        # Constant channels have exact analytical response y(t) == c under linear interpolation,
+        # unit-DC-gain zero-phase SOS filtering, and causal EMA. Short-circuiting exact constants
+        # prevents platform-dependent 1-ULP IIR/BLAS residuals from leaking into static velocities.
+        const_vals = [
+            float(vs_arr[0, c]) if bool(np.all(vs_arr[:, c] == vs_arr[0, c])) else None
+            for c in (0, 1)
+        ]
+
         if needs_aa:
             assert sos is not None and padlen is not None
             # Ensure uniform source_fps_hz spacing before applying SOS digital filtering.
@@ -593,16 +601,22 @@ def _split_and_resample_joint(
                 n_src = int(math.floor((ts_arr[-1] - ts_arr[0] + 1e-9) / dt_src)) + 1
                 uni_t = ts_arr[0] + np.arange(n_src, dtype=np.float64) * dt_src
                 uni_v = np.empty((len(uni_t), 2), dtype=np.float64)
-                uni_v[:, 0] = np.interp(uni_t, ts_arr, vs_arr[:, 0])
-                uni_v[:, 1] = np.interp(uni_t, ts_arr, vs_arr[:, 1])
+                for c in (0, 1):
+                    if const_vals[c] is not None:
+                        uni_v[:, c] = const_vals[c]
+                    else:
+                        uni_v[:, c] = np.interp(uni_t, ts_arr, vs_arr[:, c])
                 ts_arr, vs_arr = uni_t, uni_v
             # Must satisfy SciPy's exact padlen requirement dynamically computed for source_fps_hz.
             if len(ts_arr) <= padlen:
                 dropped_aa += 1
                 continue
             filtered = np.empty_like(vs_arr)
-            filtered[:, 0] = sosfiltfilt(sos, vs_arr[:, 0])
-            filtered[:, 1] = sosfiltfilt(sos, vs_arr[:, 1])
+            for c in (0, 1):
+                if const_vals[c] is not None:
+                    filtered[:, c] = const_vals[c]
+                else:
+                    filtered[:, c] = sosfiltfilt(sos, vs_arr[:, c])
         else:
             filtered = vs_arr
 
@@ -615,15 +629,22 @@ def _split_and_resample_joint(
             continue
         grid_t = np.arange(idx_start, idx_end + 1, dtype=np.float64) * dt_tgt
         res = np.empty((len(grid_t), 2), dtype=np.float64)
-        res[:, 0] = np.interp(grid_t, ts_arr, filtered[:, 0])
-        res[:, 1] = np.interp(grid_t, ts_arr, filtered[:, 1])
+        for c in (0, 1):
+            if const_vals[c] is not None:
+                res[:, c] = const_vals[c]
+            else:
+                res[:, c] = np.interp(grid_t, ts_arr, filtered[:, c])
 
         # Causal gap-aware EMA on the uniform target_fs_hz grid (reset per segment).
         alpha = spec.ema_alpha_15hz
         smoothed = np.empty_like(res)
-        smoothed[0] = res[0]
-        for k in range(1, len(res)):
-            smoothed[k] = alpha * res[k] + (1.0 - alpha) * smoothed[k - 1]
+        for c in (0, 1):
+            if const_vals[c] is not None:
+                smoothed[:, c] = const_vals[c]
+            else:
+                smoothed[0, c] = res[0, c]
+                for k in range(1, len(res)):
+                    smoothed[k, c] = alpha * res[k, c] + (1.0 - alpha) * smoothed[k - 1, c]
 
         out_segs.append(
             _UniformSegment(

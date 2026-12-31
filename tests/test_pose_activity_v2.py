@@ -93,7 +93,63 @@ def test_static_signal_returns_genuine_zeros_not_none() -> None:
     assert res.success is True and res.status == "ok"
     feat_dict = res.features.to_ordered_dict()
     assert list(feat_dict.keys()) == list(POSE_ACTIVITY_V2_FEATURE_NAMES)
-    assert all(v == 0.0 for v in feat_dict.values())
+    non_zero = {k: v for k, v in feat_dict.items() if v != 0.0}
+    assert not non_zero, f"Expected exact 0.0 for all static features, got: {non_zero!r}"
+
+
+def test_static_signal_platform_independent_and_preserves_small_motion() -> None:
+    from asdinsight.features.pose_activity_v2 import _split_and_resample_joint
+
+    # 1. Constant coordinates that trigger non-zero DC ripple inside raw sosfiltfilt (e.g. 0.35, 0.70)
+    #    must stay bitwise exact across filtering, resampling, and EMA at multiple FPS values.
+    for fps in (15.0, 25.0, 30.0, 60.0):
+        spec = PreprocessingSpecV2(source_fps_hz=fps)
+        sos, padlen = build_antialias_sos(spec) if fps > spec.target_fs_hz else (None, None)
+        n = int(round(6.0 * fps))
+        ts = [i / fps for i in range(n)]
+        for cx, cy in ((0.35, -0.35), (0.70, 0.55), (-0.60, 0.20)):
+            segs, dropped, _ = _split_and_resample_joint(ts, [(cx, cy)] * n, spec, sos, padlen)
+            assert dropped == 0 and len(segs) == 1
+            assert np.all(segs[0].values[:, 0] == cx)
+            assert np.all(segs[0].values[:, 1] == cy)
+
+        # Full pipeline deterministic exact zeros across non-zero coordinates and FPS values
+        # (bent arm geometry below arm-extension threshold so FSM counts are genuinely 0)
+        frames = _make_static_clip(
+            duration_sec=6.0, fps=fps, lw=(0.65, 0.35), rw=(-0.65, 0.35), le=(0.70, 0.10), re=(-0.70, 0.10)
+        )
+        r1 = extract_pose_activity_v2_features(frames, spec).features.to_ordered_dict()
+        r2 = extract_pose_activity_v2_features(frames, spec).features.to_ordered_dict()
+        assert r1 == r2
+        non_zero = {k: v for k, v in r1.items() if v != 0.0}
+        assert not non_zero, f"fps={fps} expected exact 0.0 for static clip, got: {non_zero!r}"
+
+    # 2. Static clip with a short omitted-frame gap exercises non-uniform regridding cleanly
+    spec30 = PreprocessingSpecV2(source_fps_hz=30.0)
+    gap_frames = _make_static_clip(duration_sec=6.0, fps=30.0, lw=(0.65, 0.35), rw=(-0.65, 0.35), le=(0.70, 0.10), re=(-0.70, 0.10))
+    gap_frames.pop(60)
+    gap_res = extract_pose_activity_v2_features(gap_frames, spec30)
+    assert gap_res.status == "ok"
+    gap_non_zero = {k: v for k, v in gap_res.features.to_ordered_dict().items() if v != 0.0}
+    assert not gap_non_zero, f"Static clip with dropped frame returned non-zero: {gap_non_zero!r}"
+
+    # 3. Missing joint observations remain None (distinct from genuine stillness 0.0)
+    no_head = _make_static_clip(duration_sec=6.0, fps=30.0, head=None)
+    nh_dict = extract_pose_activity_v2_features(no_head, spec30).features.to_ordered_dict()
+    assert nh_dict["head_movement_energy"] is None
+    assert nh_dict["head_sway_rms"] is None
+    assert nh_dict["wrist_movement_energy"] == 0.0
+
+    # 4. Small real motion is NOT zeroed out by constant-channel handling
+    moving = []
+    for i in range(180):
+        t = i / 30.0
+        y = 0.2 + 1e-3 * math.sin(2.0 * math.pi * 1.5 * t)
+        moving.append(_make_frame(i, 30.0, lw=(0.6, y), rw=(-0.6, 0.2)))
+    mv_dict = extract_pose_activity_v2_features(moving, spec30).features.to_ordered_dict()
+    assert mv_dict["wrist_movement_energy"] is not None and mv_dict["wrist_movement_energy"] > 0.0
+    assert math.isfinite(mv_dict["wrist_movement_energy"])
+    assert all(v is None or math.isfinite(v) for v in mv_dict.values())
 
 
 def test_periodic_signal_detects_frequency_and_period_and_matches_30_vs_15hz() -> None:
