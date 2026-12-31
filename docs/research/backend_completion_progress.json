@@ -446,6 +446,36 @@
         "rf_abstention": "Calibrated Random Forest on Sing & Clap sample at 95% threshold -> Abstained (top candidate 78.11%, not confirmed)"
       },
       "next_stage": "22C_final_polish_and_release_readiness"
+    },
+    "22C": {
+      "status": "COMPLETE_AWAITING_REVIEW",
+      "objective": "Final product integration, video-upload-to-report verification (non-person synthetic MP4), accessibility & keyboard review, 7-viewport responsive check, DREAM dataset badge accuracy fix, direct skeleton JSON API validation, fresh-clone portability check, and final README screenshot/test-count updates.",
+      "files_changed": [
+        "src/asdinsight/web/static/app.js",
+        "README.md",
+        "docs/research/backend_completion_progress.json"
+      ],
+      "screenshots": [
+        "docs/presentation/screenshots/task22c/01_auth_desktop_1440.png",
+        "docs/presentation/screenshots/task22c/02_dashboard_desktop_1440.png",
+        "docs/presentation/screenshots/task22c/03_inference_studio_1440.png",
+        "docs/presentation/screenshots/task22c/04_svm_prediction_1440.png",
+        "docs/presentation/screenshots/task22c/05_rf_calibrated_prediction_1440.png",
+        "docs/presentation/screenshots/task22c/06_rf_abstention_1440.png",
+        "docs/presentation/screenshots/task22c/07_model_eval_1440.png",
+        "docs/presentation/screenshots/task22c/08_dataset_explorer_1440.png",
+        "docs/presentation/screenshots/task22c/09_video_analysis_qa_1440.png",
+        "docs/presentation/screenshots/task22c/10_mobile_390.png",
+        "docs/presentation/screenshots/task22c/11_video_results_1440.png"
+      ],
+      "bugs_fixed": [
+        "Updated DREAM Dataset Explorer badge from 'Metadata / exploration only' to 'Parsed session data (not trained)' reflecting 3,121 integrated Kinect v2 session JSON files across 61 participants."
+      ],
+      "unexecuted_checks": [
+        "Real-person adult video smoke test (no authorized adult volunteer footage available locally; synthetic non-person MP4 used instead).",
+        "Raw ROMP2D JSON submission through the UI (Studio intentionally accepts opaque server tokens only; direct JSON API tested via Python TestClient across valid and 8 invalid/adversarial payloads)."
+      ],
+      "next_stage": "23_final_release_preparation"
     }
   }
 }

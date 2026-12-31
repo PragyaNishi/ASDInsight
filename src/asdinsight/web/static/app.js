@@ -2996,9 +2996,11 @@
         : "Not verified";
       const eligBadge = d.used_in_training
         ? '<span class="status-pill pill-indigo">Used in offline training</span>'
-        : d.available_on_disk
-          ? '<span class="status-pill pill-outline">Metadata / exploration only</span>'
-          : '<span class="status-pill pill-outline">Not used in training</span>';
+        : (d.available_on_disk && (d.local_session_count || 0) > 0)
+          ? '<span class="status-pill pill-seafoam">Parsed session data (not trained)</span>'
+          : d.available_on_disk
+            ? '<span class="status-pill pill-outline">Metadata / exploration only</span>'
+            : '<span class="status-pill pill-outline">Not used in training</span>';
       return `
         <article class="card dataset-card">
           <div>
@@ -3046,12 +3048,15 @@
       const datasets = await apiJson("/api/v1/datasets");
       const enriched = datasets.map((d) => {
         const isMmasd = /mmasd/i.test(d.display_name || "");
+        const hasSessions = (d.local_session_count || 0) > 0;
         return {
           ...d,
           used_in_training: isMmasd && Boolean(d.available_on_disk),
           training_eligibility: isMmasd
             ? "Offline activity recognition (1,693 clips)"
-            : (d.available_on_disk ? "Adapter & metadata only (no training)" : "Not acquired locally"),
+            : hasSessions
+              ? `${Number(d.local_session_count).toLocaleString()} session JSONs integrated (not trained)`
+              : (d.available_on_disk ? "Adapter & metadata only (no training)" : "Not acquired locally"),
         };
       });
       allDatasetsCache = [...enriched, ENHANCED_MMASD_CANDIDATE];

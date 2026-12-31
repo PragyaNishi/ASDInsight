@@ -10,7 +10,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.162-009688?logo=fastapi&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0.10.21-0097A7)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.7.2-F7931E?logo=scikitlearn&logoColor=white)
-![Local Tests](https://img.shields.io/badge/Local_Tests-206%20passed-2EA44F)
+![Local Tests](https://img.shields.io/badge/Local_Tests-209%20passed-2EA44F)
 ![Research Prototype](https://img.shields.io/badge/Scope-Non--Diagnostic_Research-6A5ACD)
 
 [Overview](#overview) · [Application](#application) · [Architecture](#system-architecture) · [Results](#machine-learning-results) · [Quick Start](#quick-start) · [Limitations](#limitations--responsible-use)
@@ -56,7 +56,7 @@ ASDInsight provides two deliberately separated processing workflows.
 
 ### Interface Preview
 
-The screenshots below show the functioning application at Task 12A, **before** the planned Task 22 visual redesign. They were captured in a real Chrome session using non-person synthetic test inputs.
+The screenshots below show the completed **Task 22** interface captured in headless Chrome using non-person synthetic inputs and authorized local offline MMASD research samples.
 
 <table>
   <tr>
@@ -64,16 +64,24 @@ The screenshots below show the functioning application at Task 12A, **before** t
     <th align="center">Research Dashboard</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/presentation/screenshots/01_auth_gate_desktop.png" alt="ASDInsight sign-in screen" width="410"></td>
-    <td align="center"><img src="docs/presentation/screenshots/02_dashboard_desktop.png" alt="Authenticated ASDInsight dashboard" width="410"></td>
+    <td align="center"><img src="docs/presentation/screenshots/task22c/01_auth_desktop_1440.png" alt="ASDInsight sign-in screen" width="410"></td>
+    <td align="center"><img src="docs/presentation/screenshots/task22c/02_dashboard_desktop_1440.png" alt="Authenticated ASDInsight dashboard" width="410"></td>
   </tr>
   <tr>
-    <th align="center">Per-Class Evaluation</th>
+    <th align="center">Research Inference Studio</th>
+    <th align="center">Abstention &amp; Uncertainty</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/presentation/screenshots/task22c/03_inference_studio_1440.png" alt="Offline Research Inference Studio model selector" width="410"></td>
+    <td align="center"><img src="docs/presentation/screenshots/task22c/06_rf_abstention_1440.png" alt="Calibrated Random Forest abstention state" width="410"></td>
+  </tr>
+  <tr>
+    <th align="center">Dataset Explorer (6 Sources)</th>
     <th align="center">Mobile Interface</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/presentation/screenshots/09_task4_heatmap_desktop.png" alt="Task 4 per-class F1 heatmap" width="410"></td>
-    <td align="center"><img src="docs/presentation/screenshots/07_model_benchmark_mobile_390.png" alt="Responsive research benchmark interface at mobile width" width="210"></td>
+    <td align="center"><img src="docs/presentation/screenshots/task22c/08_dataset_explorer_1440.png" alt="Six-source Dataset Explorer" width="410"></td>
+    <td align="center"><img src="docs/presentation/screenshots/task22c/10_mobile_390.png" alt="Responsive mobile Research Inference Studio at 390px" width="210"></td>
   </tr>
 </table>
 
@@ -417,13 +425,13 @@ This intentionally disabled diagnostic status is separate from research-model av
 
 <div align="center">
 
-| **206** | **0** |
+| **209** | **0** |
 | :---: | :---: |
 | Passing Local Tests | Failed Local Tests |
 
 </div>
 
-*Latest verified local development milestone: **Task 21**.*
+*Latest verified local development milestone: **Task 22C** (Ubuntu CI green on Task 22B).*
 
 ```powershell
 # Run the test suite
@@ -515,7 +523,7 @@ The application is intended for local research demonstration rather than product
 
 ### Current Development
 
-- [ ] Creative frontend redesign and live integration review — **Task 22**
+- [x] Interactive frontend redesign, Inference Studio, and final integration review — **Task 22**
 - [ ] Final documentation, release, and deployment preparation — **Task 23**
 
 ### Future Research
