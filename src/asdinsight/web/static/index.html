@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ASDInsight — AI-Powered Motor Activity Research</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234F46E5'/%3E%3Cstop offset='100%25' stop-color='%230D9488'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%230F172A'/%3E%3Cpath d='M13 21v-8h8M43 13h8v8M13 43v8h8M51 43v8h-8' stroke='url(%23g)' stroke-width='2.4' stroke-linecap='round' fill='none' opacity='0.65'/%3E%3Cpath d='M32 18L21 29M32 18l11 11M21 29h22M21 29l-4 13M43 29l4-10M32 29v16M32 45l-8 8M32 45l8 8' stroke='url(%23g)' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='32' cy='18' r='4.8' fill='%23F8FAFC'/%3E%3Ccircle cx='21' cy='29' r='3.4' fill='%234F46E5' stroke='%23F8FAFC' stroke-width='1.5'/%3E%3Ccircle cx='43' cy='29' r='3.4' fill='%230D9488' stroke='%23F8FAFC' stroke-width='1.5'/%3E%3Ccircle cx='47' cy='19' r='3' fill='%238B5CF6' stroke='%23F8FAFC' stroke-width='1.3'/%3E%3Ccircle cx='32' cy='45' r='3.2' fill='%23F8FAFC'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=22a" />
+  <link rel="stylesheet" href="/static/styles.css?v=22a2" />
 </head>
 <body>
   <!-- ======================================================================= -->
@@ -132,18 +132,15 @@
           <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/>
           <path d="M12 11v5.5M12 7.5h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
         </svg>
-        <div>
-          <strong>Research Scope:</strong> ASDInsight is an academic, non-diagnostic prototype — <strong>not a medical or clinical diagnostic tool</strong>. Offline ROMP2D models are kept strictly separate from live MediaPipe video analysis.
-        </div>
+        <div>For motor activity research only. Not intended for diagnosis.</div>
       </div>
     </aside>
 
     <div class="auth-card-wrap">
       <div class="card auth-card">
         <div class="auth-card-head">
-          <span class="privacy-tag">Ephemeral Video · Local Hashed Auth</span>
           <h2 id="authTitle">Sign In to ASDInsight</h2>
-          <p class="muted small" id="authSubtitle">Access video analysis, offline research inference, benchmarks, and saved reports.</p>
+          <p class="muted small" id="authSubtitle">Access your movement analysis workspace and research reports.</p>
         </div>
 
         <div class="segmented-tabs" role="tablist" aria-label="Authentication mode">
@@ -189,8 +186,7 @@
         </button>
 
         <p class="auth-footnote muted">
-          Accounts use salted <code>scrypt</code> hashes, CSRF tokens, and HTTP-only cookies in local SQLite.
-          Uploaded raw videos are deleted immediately after processing.
+          For motor activity research only. Not intended for diagnosis.
         </p>
       </div>
     </div>
@@ -322,7 +318,13 @@
               <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
-          <div>
+          <button type="button" id="internalBackBtn" class="back-nav-btn" aria-label="Go back to previous page" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            <span>Back</span>
+          </button>
+          <div class="header-title-wrap">
             <div class="breadcrumb-line">
               <span>ASDInsight</span>
               <span class="breadcrumb-sep">/</span>
@@ -332,28 +334,59 @@
           </div>
         </div>
         <div class="header-right">
-          <span class="status-pill pill-seafoam" id="headerPrivacyPill">Ephemeral Media</span>
-          <span class="status-pill pill-outline" id="headerModelPill">Checking ML Status...</span>
-          <div class="user-pill">
-            <span class="avatar-badge" id="userInitialsBadge">--</span>
-            <div class="user-pill-text">
-              <strong id="userNameText">User</strong>
-              <span id="userAuthModeText">Local Session</span>
+          <div class="user-menu-wrap" id="userMenuWrap">
+            <button type="button" id="userMenuBtn" class="user-pill user-pill-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenuDropdown">
+              <span class="avatar-badge" id="userInitialsBadge">--</span>
+              <div class="user-pill-text">
+                <strong id="userNameText">User</strong>
+                <span id="userAuthModeText">Local account</span>
+              </div>
+              <svg class="user-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div id="userMenuDropdown" class="user-menu-dropdown" role="menu" aria-label="Account menu" hidden>
+              <button type="button" class="user-menu-item" role="menuitem" data-menu-action="profile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                </svg>
+                <span>View Profile</span>
+              </button>
+              <button type="button" class="user-menu-item" role="menuitem" data-menu-action="settings">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+                <span>Account Settings</span>
+              </button>
+              <button type="button" class="user-menu-item" role="menuitem" data-menu-action="reports">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>
+                </svg>
+                <span>My Reports</span>
+              </button>
+              <div class="user-menu-sep" role="separator"></div>
+              <button type="button" class="user-menu-item is-danger" role="menuitem" data-menu-action="logout">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+                <span>Sign Out</span>
+              </button>
             </div>
           </div>
         </div>
       </header>
 
       <main class="content-container">
-        <div class="global-disclaimer" role="alert">
-          <strong>Non-Diagnostic Research Scope:</strong>
-          ASDInsight quantifies movement indicators and offline motor activity research benchmarks only. Outputs are
-          <strong>not</strong> a medical or clinical autism diagnosis; consult a qualified specialist for formal evaluation.
-        </div>
-
         <!-- PAGE 1: MAIN DASHBOARD -->
         <section id="dashboardView" class="page-view active">
           <div id="dashboardFeedback" class="feedback-banner" hidden></div>
+
+          <p class="scope-note-inline" role="note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/>
+            </svg>
+            <span>For motor activity research only. Not intended for diagnosis.</span>
+          </p>
 
           <div class="card hero-welcome-card">
             <div>
@@ -401,7 +434,7 @@
             <article class="ach-card">
               <span class="ach-label">Benchmark Models</span>
               <strong class="ach-value">6</strong>
-              <span class="ach-note">Task 4 suite</span>
+              <span class="ach-note">Activity benchmark</span>
             </article>
             <article class="ach-card">
               <span class="ach-label">Datasets Explored</span>
@@ -409,9 +442,9 @@
               <span class="ach-note">Modular adapters</span>
             </article>
             <article class="ach-card ach-highlight">
-              <span class="ach-label">Task 18 Macro-F1</span>
+              <span class="ach-label">Best Macro-F1</span>
               <strong class="ach-value">79.69%</strong>
-              <span class="ach-note">Offline ROMP2D · 8 partitions</span>
+              <span class="ach-note">Optimized SVM · 8 splits</span>
             </article>
           </div>
 
@@ -421,7 +454,7 @@
               <div>
                 <div class="workflow-card-head">
                   <div>
-                    <span class="eyebrow eyebrow-teal">Workflow B · MediaPipe Pose 33</span>
+                    <span class="eyebrow eyebrow-teal">Video Processing</span>
                     <h3>Video Analysis</h3>
                   </div>
                   <span class="wf-icon-box" aria-hidden="true">
@@ -430,16 +463,19 @@
                     </svg>
                   </span>
                 </div>
-                <p class="muted small">Upload a short clip to run container validation, quality gating, and MediaPipe landmark measurements with automatic raw-media deletion.</p>
+                <p class="muted small">Upload a short clip to check recording quality, extract movement measurements, and generate structured reports.</p>
                 <ul class="wf-bullet-list">
-                  <li>Upload &amp; inspect MP4, MOV, AVI, or WEBM clips</li>
-                  <li>Extract gaze, pose, gesture, and movement metrics</li>
-                  <li>Export server-verified PDF, HTML, and JSON reports</li>
-                  <li>Live activity classification remains disabled (HTTP 422)</li>
+                  <li>Validate MP4, MOV, AVI, or WEBM video files</li>
+                  <li>Measure gaze, pose, gesture, and movement cues</li>
+                  <li>Export PDF, HTML, or JSON summary reports</li>
                 </ul>
+                <details class="inline-tech-details">
+                  <summary>Technical details</summary>
+                  <p>Uses MediaPipe Pose 33 with automated quality gating and automatic deletion of uploaded video bytes after processing. Live activity classification is disabled (server-enforced HTTP 422 domain boundary).</p>
+                </details>
               </div>
               <div class="wf-card-footer">
-                <span class="status-pill pill-seafoam">QA &amp; Metrics Ready</span>
+                <span class="status-pill pill-seafoam">Ready for Upload</span>
                 <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Open Video Analysis &rarr;</button>
               </div>
             </article>
@@ -448,7 +484,7 @@
               <div>
                 <div class="workflow-card-head">
                   <div>
-                    <span class="eyebrow">Workflow A · MMASD ROMP2D (SMPL-24)</span>
+                    <span class="eyebrow">Offline ML Experiments</span>
                     <h3>Offline Research Inference</h3>
                   </div>
                   <span class="wf-icon-box" aria-hidden="true">
@@ -457,18 +493,21 @@
                     </svg>
                   </span>
                 </div>
-                <p class="muted small">Inspect SHA-256 verified offline activity models (Task 18 SVM-255, Task 17 calibrated RF-243, and legacy v1) strictly separated from live video uploads.</p>
+                <p class="muted small">Explore verified offline activity-recognition models trained on MMASD skeleton data, separate from uploaded videos.</p>
                 <ul class="wf-bullet-list">
-                  <li>Domain-checked ROMP2D inputs &amp; opaque sample tokens</li>
-                  <li>Calibrated RF probabilities (<code>T=0.6387</code>) vs. raw SVM margins</li>
-                  <li>Full Task 4 &amp; Task 17–19 evaluation provenance</li>
-                  <li>Diagnostic model remains unavailable</li>
+                  <li>Run integrity-checked offline model demos</li>
+                  <li>Compare participant-grouped benchmark results</li>
+                  <li>Review model limitations and evaluation provenance</li>
                 </ul>
+                <details class="inline-tech-details">
+                  <summary>Technical details</summary>
+                  <p>Runs integrity-verified offline skeleton models: Optimized RBF-SVM (255 features, uncalibrated decision margins), Calibrated Random Forest (243 features, temperature-scaled probabilities <code>T=0.6387</code>), and the legacy v1 baseline. Diagnostic models are not included.</p>
+                </details>
               </div>
               <div class="wf-card-footer">
                 <div class="research-pill-group">
-                  <span class="status-pill pill-warn" id="dashRaAsdStatusPill">ASD Diagnostic: Unavailable</span>
-                  <span class="status-pill pill-outline" id="dashRaModelStatusPill">Activity Model: Checking...</span>
+                  <span class="status-pill pill-outline" id="dashRaAsdStatusPill" title="Diagnostic models are unavailable; research use only">Research only</span>
+                  <span class="status-pill pill-outline" id="dashRaModelStatusPill">Checking status...</span>
                 </div>
                 <button type="button" class="btn-secondary btn-sm" data-goto="researchDemoView">Open Research Demo &rarr;</button>
               </div>
@@ -480,8 +519,8 @@
             <article class="card">
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Verified Benchmark Snapshot</span>
-                  <h3>Task 4 Model Comparison (Macro-F1)</h3>
+                  <span class="eyebrow">Benchmark Snapshot</span>
+                  <h3>Model Comparison (Macro-F1)</h3>
                 </div>
                 <button type="button" class="btn-link" data-goto="temporalEvalView">Full Evaluation &rarr;</button>
               </div>
@@ -490,7 +529,7 @@
                 <div class="skeleton-line" style="width:88%"></div>
                 <div class="skeleton-line" style="width:76%"></div>
               </div>
-              <p class="muted small mt-14">Offline MMASD ROMP2D only (3-fold participant-grouped CV). Not live video accuracy.</p>
+              <p class="muted small mt-14">Offline skeleton benchmark using participant-grouped 3-fold validation.</p>
             </article>
 
             <article class="card">
@@ -537,9 +576,9 @@
           <div class="card">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Ephemeral Video Pipeline</span>
+                <span class="eyebrow">Video Pipeline</span>
                 <h3>Upload Video &amp; Quality Assessment</h3>
-                <p class="muted small">Upload an MP4, MOV, AVI, or WEBM clip (max 150 MB, 10–180s recommended). Raw media is wiped immediately after extraction.</p>
+                <p class="muted small">Upload an MP4, MOV, AVI, or WEBM clip (max 150 MB, 10–180s recommended). Uploaded videos are deleted right after processing.</p>
               </div>
             </div>
 
@@ -568,7 +607,7 @@
               <div class="field-group mt-14">
                 <label for="audioCuesField">Optional Name-Call Audio Onset Timestamps (seconds, comma-separated)</label>
                 <input id="audioCuesField" type="text" placeholder="e.g., 2.5, 8.0 (leave blank if the video has no explicit name-call cue)" />
-                <span class="field-hint">Response-to-Name latency requires explicit audio onset timestamps; otherwise it remains unmeasured honestly.</span>
+                <span class="field-hint">Response-to-Name latency requires explicit audio onset timestamps; otherwise it is not computed.</span>
               </div>
 
               <div id="videoUploadFeedback" class="feedback-banner" hidden></div>
@@ -650,7 +689,7 @@
           <div id="resultsDashboardContent" hidden>
             <div class="card results-top-bar">
               <div>
-                <span class="eyebrow">Verified Backend Pipeline Output</span>
+                <span class="eyebrow">Analysis Output</span>
                 <h3>Behavioral Analysis Results</h3>
                 <p class="muted small" id="resOverviewLine">—</p>
               </div>
@@ -663,17 +702,17 @@
 
             <div id="resultsFeedback" class="feedback-banner" hidden></div>
 
-            <!-- A. Analysis Overview & QA -->
+            <!-- Overview & Processing -->
             <div class="two-col-grid">
               <article class="card">
-                <span class="eyebrow">Section A</span>
+                <span class="eyebrow">Overview</span>
                 <h3>Analysis Overview &amp; Quality Check</h3>
                 <div class="kv-list" id="resOverviewTable"></div>
               </article>
 
               <article class="card">
-                <span class="eyebrow">Privacy &amp; Pipeline Execution</span>
-                <h3>Ephemeral Stage Telemetry</h3>
+                <span class="eyebrow">Pipeline Summary</span>
+                <h3>Processing Summary</h3>
                 <div id="resStagesList" class="stage-telemetry-list"></div>
               </article>
             </div>
@@ -681,7 +720,7 @@
             <article class="card" id="resQaChecksCard" hidden>
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Section A.1 · Quality Gate Details</span>
+                  <span class="eyebrow">Quality Checks</span>
                   <h3>Individual Video Quality Checks</h3>
                   <p id="resQaSummaryText" class="muted small"></p>
                 </div>
@@ -690,11 +729,11 @@
               <div id="resQaChecksWrap" class="table-wrap qa-checks-wrap"></div>
             </article>
 
-            <!-- H. Explainable AI & Available ML Analysis (Most Important) -->
+            <!-- Explainability -->
             <article class="card xai-highlight-card">
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Section G · Traceable Backend Output</span>
+                  <span class="eyebrow">Explainability</span>
                   <h3>Explainable AI &amp; Available ML Analysis</h3>
                 </div>
                 <span id="resMlStatusBadge" class="status-pill">—</span>
@@ -709,16 +748,16 @@
               <div id="resXaiContent" class="xai-content"></div>
             </article>
 
-            <!-- B & C: Gaze + Head & Body Movement (with Skeleton SVG) -->
+            <!-- Gaze + Head & Body Movement -->
             <div class="two-col-grid">
               <article class="card">
-                <span class="eyebrow">Section B</span>
+                <span class="eyebrow">Gaze</span>
                 <h3>Gaze &amp; Eye-Contact Indicators</h3>
                 <div id="resGazeContent"></div>
               </article>
 
               <article class="card">
-                <span class="eyebrow">Section C</span>
+                <span class="eyebrow">Movement</span>
                 <h3>Head &amp; Body Movement</h3>
                 <div class="head-body-split">
                   <div id="resHeadBodyContent"></div>
@@ -730,35 +769,35 @@
               </article>
             </div>
 
-            <!-- D & E: Repetitive Movement + Gesture Analysis -->
+            <!-- Repetitive Movement + Gesture Analysis -->
             <div class="two-col-grid">
               <article class="card">
-                <span class="eyebrow">Section D</span>
+                <span class="eyebrow">Repetitive Motion</span>
                 <h3>Repetitive Movement Analysis</h3>
                 <div id="resRepetitiveContent"></div>
               </article>
 
               <article class="card">
-                <span class="eyebrow">Section E</span>
+                <span class="eyebrow">Gestures</span>
                 <h3>Gesture Analysis</h3>
                 <div id="resGestureContent"></div>
               </article>
             </div>
 
-            <!-- F: Response-to-Name + Exploratory Affect + Warnings -->
+            <!-- Additional Signals + Notes -->
             <div class="two-col-grid">
               <article class="card">
-                <span class="eyebrow">Section F · Conditional Modality</span>
+                <span class="eyebrow">Additional Signals</span>
                 <h3>Response-to-Name &amp; Exploratory Facial Affect</h3>
                 <div id="resRtnAffectContent"></div>
               </article>
 
               <article class="card">
-                <span class="eyebrow">Audit &amp; Quality Flags</span>
-                <h3>Pipeline Warnings &amp; Clinical Guidance</h3>
+                <span class="eyebrow">Notes</span>
+                <h3>Warnings &amp; Research Guidance</h3>
                 <ul id="resWarningsList" class="clean-list small"></ul>
                 <p class="clinical-callout">
-                  Results should never be used independently to diagnose a child. Discuss quantitative findings with a qualified pediatric specialist.
+                  For motor activity research only. Not intended for diagnosis.
                 </p>
               </article>
             </div>
@@ -798,14 +837,24 @@
             </article>
 
             <article class="card">
-              <h3>Privacy-by-Design Architecture</h3>
+              <h3>Data Handling &amp; Privacy</h3>
               <ul class="clean-list">
-                <li><strong>Ephemeral Decoding:</strong> Uploaded video bytes live strictly inside a per-request isolated temp folder during feature extraction.</li>
-                <li><strong>Automatic Deletion:</strong> A <code>finally:</code> guard deletes all raw video bytes and temp frames regardless of success or QA failure.</li>
-                <li><strong>No Public Exposure:</strong> User accounts and derived analysis reports are scoped strictly by authenticated session in local SQLite.</li>
+                <li><strong>Temporary Decoding:</strong> Uploaded video files are processed inside an isolated temporary folder during feature extraction.</li>
+                <li><strong>Automatic Deletion:</strong> A cleanup guard removes raw video bytes and temporary frames after every request, regardless of outcome.</li>
+                <li><strong>Local Account Isolation:</strong> User accounts and saved summary reports are scoped strictly by authenticated session in local SQLite.</li>
               </ul>
             </article>
           </div>
+
+          <article class="card mt-14">
+            <span class="eyebrow">Compatibility &amp; Normalization</span>
+            <h3>Why Research Skeleton Models Differ from Uploaded Videos</h3>
+            <p class="muted small">
+              Video movement measurements run on uploaded clips using MediaPipe Pose 33 (auto torso-length normalization, 15 FPS subsampling, active face and iris landmarks).
+              Offline MMASD activity models were trained on ROMP 2D (SMPL-24 joints, <code>shoulder_width</code> normalization, assumed 30 FPS, with zero face, iris, or audio cues).
+              Because these coordinate spaces, frame rates, and modality sets differ, uploaded videos are intentionally blocked from offline ROMP 2D activity classification until a MediaPipe-native model is trained and validated.
+            </p>
+          </article>
         </section>
 
         <!-- PAGE 5: RESEARCH & DATASETS -->
@@ -833,64 +882,89 @@
           </div>
         </section>
 
-        <!-- PAGE 5B: DEDICATED EXPERIMENTAL RESEARCH DEMONSTRATION INTERFACE -->
+        <!-- PAGE 5B: RESEARCH INFERENCE DEMONSTRATION -->
         <section id="researchDemoView" class="page-view" hidden>
           <article class="card research-demo-hero" id="researchActivitySection">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Experimental Research Demonstration · Non-Diagnostic</span>
+                <span class="eyebrow">Offline Research Demo</span>
                 <h3>MMASD 11-Class Motor Activity Recognition</h3>
                 <p class="muted">
-                  Interactive demonstration of the verified offline MMASD experiment classifying 11 structured motor activity classes from ROMP 2D skeleton-derived behavioral features. This workflow is strictly isolated from ASD screening and never predicts autism diagnosis.
+                  Classify 11 structured motor activities from compatible MMASD skeleton features using the original v1 baseline model.
                 </p>
               </div>
               <div class="research-pill-group">
-                <span class="status-pill pill-warn" id="raAsdStatusPill">ASD Diagnostic Model: Unavailable</span>
-                <span class="status-pill pill-outline" id="raModelStatusPill">Activity Model: Checking...</span>
+                <span class="status-pill pill-outline" id="raAsdStatusPill">Research only</span>
+                <span class="status-pill pill-outline" id="raModelStatusPill">Checking status...</span>
               </div>
             </div>
 
-            <div class="disclaimer-box" role="alert">
-              <svg class="icon-warn" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z" fill="currentColor"/>
+            <p class="scope-notice-line" role="note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/>
               </svg>
-              <div>
-                <strong>Experimental Non-Diagnostic Notice:</strong>
-                <span id="raDisclaimerText">
-                  This research artifact performs 11-class motor activity recognition on a small MMASD subset (110 clips, 31 participants). It does not distinguish ASD from typically developing individuals, is not clinically validated, and cannot diagnose or screen for autism.
-                </span>
-              </div>
-            </div>
+              <span>For motor activity research only. Not intended for diagnosis.</span>
+            </p>
 
-            <p id="raStatusMessage" class="muted small">Checking approved research artifact integrity...</p>
+            <details class="inline-tech-details mt-8">
+              <summary>Technical details</summary>
+              <p id="raStatusMessage">Checking approved offline model status...</p>
+              <p id="raDisclaimerText" class="mt-8">This legacy v1 baseline classifies 11 motor activities from a 110-clip MMASD subset (31 participants). It is separate from the optimized full-cohort models in Model Evaluation.</p>
+            </details>
           </article>
 
-          <!-- Verified Experiment Benchmarks & Overfitting Transparency -->
+          <!-- Legacy Baseline Snapshot -->
           <article class="card">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Verified Offline Experiment Results</span>
-                <h3>Dataset, Evaluation Split &amp; Observed Metrics</h3>
-                <p class="muted small">Loaded dynamically from the verified artifact's <code>evaluation_results.json</code>. Zero fabricated values.</p>
+                <span class="eyebrow">Legacy v1 Baseline</span>
+                <h3>Baseline Summary &amp; Generalization</h3>
+                <p class="muted small">Metrics from the original 110-clip Random Forest baseline (not the current optimized classifier).</p>
               </div>
-              <span class="status-pill pill-outline" id="raSplitBadge">Participant-Grouped 5-Fold StratifiedGroupKFold</span>
+              <span class="status-pill pill-outline" id="raSplitBadge">5-Fold Grouped CV</span>
             </div>
 
-            <div id="raMetadataGrid" class="qa-metrics-grid" hidden></div>
-
-            <div class="overfit-callout mt-14" id="raOverfitCallout" hidden>
-              <strong>Substantial Overfitting Gap Observed:</strong>
-              <span id="raOverfitText"></span>
+            <div class="legacy-gap-card" id="raOverfitCallout" hidden>
+              <div class="legacy-gap-head">
+                <strong>Legacy v1 baseline — limited generalization on 110 clips</strong>
+                <span class="status-pill pill-warn">Original v1 · 31 participants</span>
+              </div>
+              <div class="legacy-gap-bars">
+                <div class="legacy-gap-row">
+                  <span>Training Macro-F1</span>
+                  <div class="legacy-gap-track"><div class="legacy-gap-fill is-train" style="width:99.56%"></div></div>
+                  <span class="legacy-gap-val">99.56%</span>
+                </div>
+                <div class="legacy-gap-row">
+                  <span>Out-of-fold Macro-F1</span>
+                  <div class="legacy-gap-track"><div class="legacy-gap-fill is-oof" style="width:51.22%"></div></div>
+                  <span class="legacy-gap-val">51.22%</span>
+                </div>
+                <div class="legacy-gap-row">
+                  <span>Generalization gap</span>
+                  <div class="legacy-gap-track"><div class="legacy-gap-fill is-gap" style="width:48.34%"></div></div>
+                  <span class="legacy-gap-val">48.34 pp</span>
+                </div>
+              </div>
+              <p class="legacy-gap-note">This gap reflects the historical 110-clip v1 baseline only. See Model Evaluation for full-cohort benchmark models (up to 79.69% Macro-F1).</p>
+              <details class="inline-tech-details">
+                <summary>Evaluation details</summary>
+                <p id="raOverfitText"></p>
+              </details>
             </div>
+
+            <div id="raMetadataGrid" class="qa-metrics-grid mt-14" hidden></div>
 
             <div class="two-col-grid mt-14">
               <div>
-                <h4>Supported 11 MMASD Activity Classes</h4>
+                <h4>Supported 11 Activity Classes</h4>
                 <div id="raClassesWrap" class="class-chip-grid mt-8"></div>
               </div>
               <div>
-                <h4>Observed Limitations &amp; Boundaries</h4>
-                <ul id="raLimitationsList" class="clean-list small"></ul>
+                <details class="inline-tech-details">
+                  <summary>Baseline limitations &amp; caveats</summary>
+                  <ul id="raLimitationsList" class="clean-list small mt-8"></ul>
+                </details>
               </div>
             </div>
           </article>
@@ -899,11 +973,11 @@
           <article class="card">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Interactive Prediction Workflow</span>
-                <h3>Evaluate Eligible Features</h3>
-                <p class="muted small">Choose one of your account's saved analyses or submit a structured 27-feature JSON payload directly to the authenticated research API.</p>
+                <span class="eyebrow">Interactive Demo</span>
+                <h3>Run Activity Prediction</h3>
+                <p class="muted small">Choose a saved skeleton analysis or paste a 27-feature JSON payload.</p>
               </div>
-              <button type="button" id="raRefreshAnalysesBtn" class="btn-secondary btn-sm">Refresh Saved Analyses</button>
+              <button type="button" id="raRefreshAnalysesBtn" class="btn-secondary btn-sm">Refresh Analyses</button>
             </div>
 
             <div class="segmented-tabs" role="tablist" aria-label="Prediction input mode">
@@ -922,19 +996,21 @@
 
                 <div id="raAnalysesEmptyState" class="empty-state-box mt-8" hidden>
                   <strong>No saved analyses found for this account.</strong>
-                  <p class="muted small">Run a Video Upload or Synthetic Skeleton Sequence on the Video Analysis page first, or switch to the <em>Paste Feature JSON</em> tab.</p>
+                  <p class="muted small">Run a Video Analysis first, or switch to the <em>Paste Feature JSON</em> tab.</p>
                   <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Go to Video Analysis &rarr;</button>
                 </div>
 
-                <div class="disclaimer-box mt-8" id="raCompatNoticeBox" role="alert">
-                  <svg class="icon-warn" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z" fill="currentColor"/>
-                  </svg>
-                  <div>
-                    <strong>ROMP 2D vs. MediaPipe Compatibility Boundary:</strong>
-                    Matching feature schema version (<code>v1.0.0</code>) and 27 feature names do <strong>not</strong> make live MediaPipe videos compatible with this model.
-                    Training used MMASD <strong>ROMP 2D</strong> (<code>shoulder_width</code> normalization, assumed <code>30 FPS</code>, SMPL-24 joints, and zero face/iris/audio cues), whereas live video uploads run <strong>MediaPipe</strong> (<code>auto</code> torso-length normalization, <code>15 FPS</code> subsampling, active face/iris). Live <code>video_upload</code> analyses are intentionally blocked from prediction here until a compatible MediaPipe-native model is trained and validated.
-                  </div>
+                <div class="compat-note-box mt-8" id="raCompatNoticeBox" role="note">
+                  <p>Video movement measurements are supported. Activity classification currently requires compatible research skeleton data.</p>
+                  <details class="inline-tech-details">
+                    <summary>Technical details</summary>
+                    <p>
+                      Matching feature names do not make live MediaPipe video uploads compatible with ROMP 2D models.
+                      Training used MMASD ROMP 2D (SMPL-24 joints, <code>shoulder_width</code> normalization, assumed <code>30 FPS</code>, zero face/iris/audio cues),
+                      while uploaded videos use MediaPipe Pose 33 (<code>auto</code> torso-length normalization, <code>15 FPS</code> subsampling, active face/iris).
+                      Server-side checks block live <code>video_upload</code> analyses (HTTP 422) until a MediaPipe-native model is trained and validated.
+                    </p>
+                  </details>
                 </div>
 
                 <div id="raSelectedAnalysisPanel" class="qa-result-box mt-14" hidden>
@@ -945,10 +1021,10 @@
                   <p id="raSelectedReason" class="small"></p>
                   <div id="raSelectedCompatWarning" class="overfit-callout mt-8" hidden></div>
                   <div class="truth-note-strip mt-8">
-                    <strong>Ground-Truth Label Status:</strong> Not attached — uploaded and account analyses have no verified MMASD activity ground-truth label. Any model output below is an <em>experimental prediction</em>, not a verified label.
+                    <strong>Prediction vs. Ground Truth:</strong> Account analyses do not carry verified MMASD activity labels, so any output is an estimated prediction.
                   </div>
-                  <details class="secondary-details mt-8" id="raFeatureInspectorDetails" open>
-                    <summary>Available &amp; Missing Feature Status (27 expected MMASD features)</summary>
+                  <details class="secondary-details mt-8" id="raFeatureInspectorDetails">
+                    <summary>Inspect 27 expected features</summary>
                     <div class="table-wrap mt-8">
                       <table class="data-table compact-table">
                         <thead>
@@ -967,20 +1043,20 @@
 
               <div id="raJsonModePanel" hidden>
                 <div class="field-group">
-                  <label for="raFeaturesInput">Structured MMASD 27-Feature JSON Payload</label>
+                  <label for="raFeaturesInput">27-Feature JSON Payload</label>
                   <div class="actions-bar mt-8">
                     <button type="button" id="raLoadTemplateBtn" class="btn-secondary btn-sm" disabled>Load Null Feature Template</button>
                   </div>
                   <textarea id="raFeaturesInput" class="mt-8" rows="7" placeholder='{"motor_repetitive__wrist_movement_energy": null, ...}'></textarea>
-                  <span class="field-hint">Template contains <code>null</code> placeholders only — no fabricated values. Supply measured features from an authorized extraction pipeline.</span>
+                  <span class="field-hint">Template uses <code>null</code> placeholders only — supply measured features from a compatible extraction pipeline.</span>
                 </div>
               </div>
 
               <div id="researchActivityFeedback" class="feedback-banner mt-14" hidden></div>
 
               <div class="actions-bar">
-                <button type="submit" id="raPredictBtn" class="btn-primary" disabled>Run Experimental Activity Prediction</button>
-                <span id="raLoadingNote" class="muted small" hidden>Submitting features to authenticated research API...</span>
+                <button type="submit" id="raPredictBtn" class="btn-primary" disabled>Run Activity Prediction</button>
+                <span id="raLoadingNote" class="muted small" hidden>Running prediction...</span>
               </div>
             </form>
           </article>
@@ -989,76 +1065,74 @@
           <article class="card" id="researchActivityResultBox" hidden>
             <div class="section-head">
               <div>
-                <span class="eyebrow">Experimental Output · Prediction &ne; Ground Truth</span>
+                <span class="eyebrow">Prediction Output</span>
                 <h3 id="raPredictedHeading">Predicted Activity Class</h3>
-                <p class="muted small">Derived strictly from the verified MMASD Random Forest pipeline. Not an autism indicator or clinical diagnosis.</p>
+                <p class="muted small">Estimated motor activity from the legacy v1 Random Forest baseline.</p>
               </div>
-              <span class="status-pill pill-warn">Experimental · Non-Diagnostic</span>
+              <span class="status-pill pill-outline">Research only</span>
             </div>
 
             <div class="truth-note-strip">
-              <strong>Prediction vs. Ground Truth:</strong> Model output is an estimated motor activity class for an unlabeled input. No ground-truth MMASD activity label is available for comparison on this submission.
+              <strong>Prediction vs. Ground Truth:</strong> Estimated activity class for an unlabeled input. No ground-truth label is attached for comparison.
             </div>
 
-            <div id="raImputationWarningBox" class="disclaimer-box mt-14" role="alert" hidden>
-              <div>
-                <strong>Median Imputation Applied:</strong>
-                <span id="raImputationWarningText"></span>
-              </div>
+            <div id="raImputationWarningBox" class="compat-note-box mt-14" role="note" hidden>
+              <p><strong>Median imputation applied:</strong> <span id="raImputationWarningText"></span></p>
             </div>
 
             <div id="raPredictionMetaGrid" class="qa-metrics-grid mt-14"></div>
             <p id="raInputQualityBox" class="small muted mt-8"></p>
 
             <h4 class="mt-14">All 11 Activity Class Probabilities (Uncalibrated)</h4>
-            <p class="muted small">Sorted descending from the pipeline's uncalibrated <code>predict_proba()</code> output — <strong>NOT</strong> calibrated confidence scores and not externally validated.</p>
+            <p class="muted small">Raw <code>predict_proba()</code> values — <strong>NOT</strong> calibrated confidence scores.</p>
             <div id="raProbabilitiesWrap" class="mt-8"></div>
 
-            <h4 class="mt-14">Warnings &amp; Research Caveats</h4>
-            <ul id="raPredictionWarnings" class="clean-list small"></ul>
+            <details class="inline-tech-details mt-14">
+              <summary>Warnings &amp; caveats</summary>
+              <ul id="raPredictionWarnings" class="clean-list small mt-8"></ul>
+            </details>
           </article>
         </section>
 
-        <!-- PAGE 5C: RESEARCH EVALUATION DASHBOARD -->
+        <!-- PAGE 5C: LEGACY V1 EVALUATION -->
         <section id="researchEvalView" class="page-view" hidden>
           <article class="card research-demo-hero">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Offline Research Evaluation · Non-Diagnostic</span>
-                <h3>MMASD 11-Class Motor Activity Evaluation Dashboard</h3>
+                <span class="eyebrow">Legacy v1 Baseline</span>
+                <h3>Legacy v1 Evaluation (110 Clips, 31 Participants)</h3>
                 <p class="muted">
-                  Transparent audit of verified offline cross-validation and out-of-fold results saved from the MMASD ROMP 2D experiment. Strictly non-diagnostic and completely separate from ASD screening.
+                  Historical Random Forest baseline used to study participant-grouped validation — distinct from the full-cohort temporal models in Model Evaluation.
                 </p>
               </div>
               <div class="research-pill-group">
-                <span class="status-pill pill-warn" id="reAsdStatusPill">ASD Diagnostic Model: Unavailable</span>
-                <span class="status-pill pill-outline" id="reEvalStatusPill">Evaluation: Checking...</span>
+                <span class="status-pill pill-outline" id="reAsdStatusPill">Research only</span>
+                <span class="status-pill pill-outline" id="reEvalStatusPill">Loading...</span>
               </div>
             </div>
 
-            <div class="disclaimer-box" role="alert">
-              <svg class="icon-warn" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z" fill="currentColor"/>
+            <p class="scope-notice-line" role="note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/>
               </svg>
-              <div>
-                <strong>Research Integrity Notice:</strong>
-                <span id="reDisclaimerText">
-                  The evaluated model performs experimental 11-class motor activity recognition, NOT autism diagnosis. No ASD-versus-typically-developing classifier is available. Results are preliminary, not externally validated, and must not be interpreted as clinical evidence.
-                </span>
-              </div>
-            </div>
+              <span>For motor activity research only. Not intended for diagnosis.</span>
+            </p>
 
-            <p id="reStatusMessage" class="muted small">Loading verified evaluation artifacts...</p>
+            <details class="inline-tech-details mt-8">
+              <summary>Technical details</summary>
+              <p id="reStatusMessage">Loading offline baseline results...</p>
+              <p id="reDisclaimerText" class="mt-8">This page documents the original 110-clip baseline only. It does not reflect the performance of ASDInsight's optimized full-cohort research models.</p>
+            </details>
           </article>
 
           <div id="researchEvalFeedback" class="feedback-banner" hidden></div>
 
           <div id="researchEvalContent" hidden>
-            <!-- A. Experiment Overview -->
+            <!-- Overview -->
             <article class="card">
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Section A</span>
+                  <span class="eyebrow">Overview</span>
                   <h3>Experiment Overview</h3>
                 </div>
                 <span class="status-pill pill-outline" id="reArtifactBadge">—</span>
@@ -1066,41 +1140,65 @@
               <div id="reOverviewGrid" class="qa-metrics-grid"></div>
             </article>
 
-            <!-- B. Performance Metrics & Comparison -->
+            <!-- Performance Metrics & Compact Legacy Baseline Comparison -->
             <article class="card">
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Section B · Selected Model Performance</span>
-                  <h3 id="reMetricsHeading">Training vs. Cross-Validation vs. Out-of-Fold Metrics</h3>
-                  <p class="muted small">Training performance reflects memorized fit on seen clips and is <strong>not</strong> evidence of generalization.</p>
+                  <span class="eyebrow">Performance</span>
+                  <h3 id="reMetricsHeading">Training vs. Validation vs. Out-of-Fold Metrics</h3>
+                  <p class="muted small">Out-of-fold metrics reflect unseen participants; training scores reflect fit on seen clips.</p>
                 </div>
                 <span class="status-pill pill-seafoam" id="reSelectedModelBadge">—</span>
               </div>
 
-              <div id="reMetricCardsGrid" class="eval-metric-grid"></div>
-
-              <div class="overfit-callout mt-14" id="reOverfitCallout" hidden>
-                <strong>Substantial Overfitting Gap:</strong>
-                <span id="reOverfitText"></span>
+              <div class="legacy-gap-card mt-8" id="reOverfitCallout" hidden>
+                <div class="legacy-gap-head">
+                  <strong>Legacy v1 baseline — limited generalization on unseen participants</strong>
+                  <span class="status-pill pill-warn">Original v1 · 110 clips</span>
+                </div>
+                <div class="legacy-gap-bars">
+                  <div class="legacy-gap-row">
+                    <span>Training Macro-F1</span>
+                    <div class="legacy-gap-track"><div class="legacy-gap-fill is-train" style="width:99.56%"></div></div>
+                    <span class="legacy-gap-val">99.56%</span>
+                  </div>
+                  <div class="legacy-gap-row">
+                    <span>Out-of-fold Macro-F1</span>
+                    <div class="legacy-gap-track"><div class="legacy-gap-fill is-oof" style="width:51.22%"></div></div>
+                    <span class="legacy-gap-val">51.22%</span>
+                  </div>
+                  <div class="legacy-gap-row">
+                    <span>Generalization gap</span>
+                    <div class="legacy-gap-track"><div class="legacy-gap-fill is-gap" style="width:48.34%"></div></div>
+                    <span class="legacy-gap-val">48.34 pp</span>
+                  </div>
+                </div>
+                <p class="legacy-gap-note">Historical baseline only — superseded by the full-cohort models in Model Evaluation.</p>
+                <details class="inline-tech-details">
+                  <summary>Evaluation details</summary>
+                  <p id="reOverfitText"></p>
+                </details>
               </div>
+
+              <div id="reMetricCardsGrid" class="eval-metric-grid mt-14"></div>
 
               <div class="mt-14">
                 <h4>Baseline Model Comparison (Macro-F1)</h4>
                 <div class="eval-legend">
-                  <span><i class="legend-swatch sw-train"></i> Training Macro-F1 (seen data — NOT generalization)</span>
-                  <span><i class="legend-swatch sw-cv"></i> CV Macro-F1 (5-fold mean)</span>
-                  <span><i class="legend-swatch sw-oof"></i> OOF Macro-F1 (pooled unseen predictions)</span>
+                  <span><i class="legend-swatch sw-train"></i> Training (seen data)</span>
+                  <span><i class="legend-swatch sw-cv"></i> 5-Fold CV Mean</span>
+                  <span><i class="legend-swatch sw-oof"></i> Out-of-Fold (unseen)</span>
                 </div>
                 <div id="reComparisonChart" class="mt-8"></div>
               </div>
             </article>
 
-            <!-- Model Selector for C & D -->
+            <!-- Model Selector for Fold Results, CM & Class Metrics -->
             <article class="card">
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Sections C &amp; D · Inspect Evaluated Baseline</span>
-                  <h3>Model-Specific Fold Results, Confusion Matrix &amp; Class Metrics</h3>
+                  <span class="eyebrow">Per-Model Results</span>
+                  <h3>Fold Scores, Confusion Matrix &amp; Class Metrics</h3>
                 </div>
                 <div id="reModelTabs" class="eval-model-tabs" role="tablist" aria-label="Select evaluated model"></div>
               </div>
@@ -1119,114 +1217,101 @@
                 </table>
               </div>
 
-              <!-- C. Confusion Matrix -->
-              <h4 class="mt-14">Section C · Out-of-Fold Confusion Matrix</h4>
+              <h4 class="mt-14">Out-of-Fold Confusion Matrix</h4>
               <p id="reCmNote" class="muted small"></p>
               <div id="reCmLegend" class="cm-legend mt-8" hidden>
                 <span>0</span>
                 <span class="cm-gradient-bar" aria-hidden="true"></span>
                 <span id="reCmMaxLabel">max</span>
-                <span class="cm-diag-hint">Outlined cells = correct predictions (diagonal)</span>
+                <span class="cm-diag-hint">Outlined cells = correct predictions</span>
               </div>
               <div id="reCmWrap" class="table-wrap mt-8"></div>
 
-              <!-- D. Class-Wise Performance -->
-              <h4 class="mt-14">Section D · Class-Wise Out-of-Fold Performance</h4>
+              <h4 class="mt-14">Class-Wise Out-of-Fold Performance</h4>
               <p id="rePerClassNote" class="muted small"></p>
               <div id="rePerClassWrap" class="table-wrap mt-8"></div>
             </article>
 
-            <!-- E. Research Methodology -->
-            <article class="card">
-              <span class="eyebrow">Section E · Scientific Explanation</span>
-              <h3>Research Methodology (Student-Friendly Guide)</h3>
-              <div class="two-col-grid mt-8">
+            <!-- Expandable Methodology & Full Scientific Explanation -->
+            <details class="card secondary-details">
+              <summary>Evaluation Details &amp; Methodology</summary>
+              <div class="two-col-grid mt-14">
                 <div class="method-box">
                   <h4>Why Participant-Grouped Splitting Matters</h4>
-                  <p class="small muted">A single child often records multiple clips of the same activity. If one clip is in training and another from the same child is in testing, the model can recognize the child's body size or background instead of the movement — inflating scores artificially.</p>
+                  <p class="small muted">One participant often records multiple clips of the same activity. Grouping by participant prevents the model from recognizing individual body size or camera setup across train and test sets.</p>
                 </div>
                 <div class="method-box">
-                  <h4>How StratifiedGroupKFold Reduces Leakage</h4>
-                  <p class="small muted"><code>StratifiedGroupKFold(group=subject_id)</code> assigns <strong>all</strong> clips from each participant to the same fold while attempting to keep all 11 activity classes balanced across the 5 folds. Zero participants appear in both train and test within any fold.</p>
+                  <h4>StratifiedGroupKFold Splitting</h4>
+                  <p class="small muted"><code>StratifiedGroupKFold</code> keeps all clips from each participant together in one fold while balancing the 11 activity classes across all 5 folds.</p>
                 </div>
                 <div class="method-box">
-                  <h4>Why Out-of-Fold (OOF) Predictions Are Useful</h4>
-                  <p class="small muted">Every clip is predicted exactly once by a model that never saw that participant during training. Pooling those 110 unseen predictions gives a more honest overall estimate (OOF Macro-F1 = <code>0.5122</code>) and lets us build the real 11×11 confusion matrix.</p>
+                  <h4>Out-of-Fold (OOF) Estimates</h4>
+                  <p class="small muted">Every clip is predicted once by a model that never saw that participant during training. Pooling those 110 predictions produces the OOF Macro-F1 (<code>51.22%</code>) and confusion matrix.</p>
                 </div>
                 <div class="method-box">
-                  <h4>Why High Training vs. Low OOF Is Concerning</h4>
-                  <p class="small muted">Random Forest achieved <code>0.9956</code> on training clips but only <code>0.5122</code> on unseen participants (a <code>0.4834</code> gap). That large gap signals <strong>overfitting</strong> — the model memorized quirks of the 110-clip sample instead of learning generalizable kinematics.</p>
-                </div>
-                <div class="method-box">
-                  <h4>Why 110 Clips / 31 Participants Is Limited</h4>
-                  <p class="small muted">With only 10 clips per activity across 31 participants, each fold tests roughly 22 clips (about 2 per class). Moving just 1 or 2 clips changes Macro-F1 by several percentage points, creating high fold-to-fold variance (<code>± 0.0567</code>).</p>
+                  <h4>Interpreting the 48.34 pp Gap</h4>
+                  <p class="small muted">Training Macro-F1 (<code>99.56%</code>) minus OOF Macro-F1 (<code>51.22%</code>) = <code>48.34 pp</code>. On a small 110-clip sample (about 2 test clips per class per fold), Random Forest easily memorizes seen examples with high fold variance (<code>± 0.0567</code>).</p>
                 </div>
               </div>
-            </article>
-
-            <!-- F. Limitations & Unavailable Evaluation Data -->
-            <div class="two-col-grid">
-              <article class="card">
-                <span class="eyebrow">Section F · Missing Artifacts</span>
-                <h3>Unavailable Evaluation Data (Not Fabricated)</h3>
-                <ul id="reUnavailableList" class="clean-list small"></ul>
-              </article>
-
-              <article class="card">
-                <span class="eyebrow">Section F · Research Integrity</span>
-                <h3>Experiment Limitations &amp; Boundaries</h3>
-                <ul id="reLimitationsList" class="clean-list small"></ul>
-              </article>
-            </div>
+              <div class="two-col-grid mt-14">
+                <div>
+                  <h4>Unavailable Data</h4>
+                  <ul id="reUnavailableList" class="clean-list small mt-8"></ul>
+                </div>
+                <div>
+                  <h4>Baseline Limitations</h4>
+                  <ul id="reLimitationsList" class="clean-list small mt-8"></ul>
+                </div>
+              </div>
+            </details>
           </div>
         </section>
 
-        <!-- PAGE 5B: TASK 4 TEMPORAL MODEL EVALUATION DASHBOARD (OFFLINE ROMP2D ONLY) -->
+        <!-- PAGE 5D: MODEL EVALUATION (FULL-COHORT BENCHMARK) -->
         <section id="temporalEvalView" class="page-view" hidden>
           <article class="card research-demo-hero">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Offline Benchmark · ROMP2D Only · Non-Diagnostic</span>
-                <h3>Research Model Evaluation — MMASD Temporal Benchmark</h3>
-                <p id="teStatusMessage" class="muted small">Open this page to load verified offline Task 4 evaluation artifacts.</p>
+                <span class="eyebrow">Offline Activity Benchmark</span>
+                <h3>Model Evaluation</h3>
+                <p id="teStatusMessage" class="muted small">Compare six motor activity recognition models trained on 1,693 MMASD skeleton clips from 32 participants.</p>
               </div>
               <div class="research-pill-group">
-                <span class="status-pill pill-warn" id="teAsdStatusPill">ASD Diagnostic: Unavailable</span>
-                <span class="status-pill pill-outline" id="teModalityPill">ROMP2D ≠ MediaPipe</span>
+                <span class="status-pill pill-outline" id="teAsdStatusPill">Research only</span>
+                <span class="status-pill pill-outline" id="teModalityPill" title="Evaluated on offline ROMP 2D skeleton data; not interchangeable with live MediaPipe uploads.">Offline skeleton data</span>
                 <span class="status-pill pill-outline" id="teStatusPill">Loading...</span>
               </div>
             </div>
             <div id="teLoadingRow" class="spinner-row" hidden>
               <span class="spinner" aria-hidden="true"></span>
-              <span>Loading verified Task 4 evaluation reports...</span>
+              <span>Loading benchmark results...</span>
             </div>
             <div id="temporalEvalFeedback" class="feedback-banner" hidden></div>
             <div class="actions-bar mt-8" id="teRetryRow" hidden>
-              <button type="button" id="teRetryBtn" class="btn-secondary btn-sm">Retry Loading Artifacts</button>
+              <button type="button" id="teRetryBtn" class="btn-secondary btn-sm">Retry</button>
             </div>
           </article>
 
           <div id="temporalEvalContent" hidden>
-            <!-- A. Research Overview -->
+            <!-- Overview -->
             <article class="card">
-              <span class="eyebrow">Section A · Dataset &amp; Split Overview</span>
-              <h3>Research Overview</h3>
+              <span class="eyebrow">Overview</span>
+              <h3>Dataset &amp; Validation Split</h3>
               <div id="teOverviewGrid" class="qa-metrics-grid mt-8"></div>
               <p class="muted small mt-8">
-                Results come strictly from offline derived <strong>MMASD ROMP2D (SMPL-24)</strong> sequences under participant-grouped 3-fold evaluation.
-                They are <strong>not</strong> live MediaPipe predictions, <strong>not</strong> externally validated, and <strong>not</strong> clinical or autism diagnostic metrics.
+                Evaluated on offline MMASD skeleton sequences using participant-grouped 3-fold cross-validation.
               </p>
             </article>
 
-            <!-- B. Model Comparison -->
+            <!-- Model Comparison -->
             <article class="card">
-              <span class="eyebrow">Section B · Six Evaluated Models</span>
+              <span class="eyebrow">Comparison</span>
               <h3>Model Comparison &amp; Metric Leaders</h3>
-              <p class="muted small">No single model is universally best across every criterion. Each card identifies the leader for that specific metric:</p>
+              <p class="muted small">Each card highlights the top-performing model for that specific metric:</p>
               <div id="teLeadersGrid" class="qa-metrics-grid mt-8"></div>
 
               <div class="mt-14">
-                <h4>Performance Comparison Chart (Macro-F1, Balanced Accuracy, Accuracy)</h4>
+                <h4>Performance Comparison (Macro-F1, Balanced Accuracy, Accuracy)</h4>
                 <div class="eval-legend">
                   <span><i class="legend-swatch te-sw-f1"></i> Macro-F1</span>
                   <span><i class="legend-swatch te-sw-bal"></i> Balanced Accuracy</span>
@@ -1255,55 +1340,53 @@
               </div>
             </article>
 
-            <!-- C. Per-Class Performance -->
+            <!-- Per-Class Performance -->
             <article class="card">
-              <span class="eyebrow">Section C · Class-Level F1 &amp; Imbalance</span>
-              <h3>Per-Class F1 Across All Six Models (11 Classes)</h3>
+              <span class="eyebrow">Class Metrics</span>
+              <h3>Per-Class F1 Across All Six Models</h3>
               <p class="muted small">
-                Restrained slate-to-teal intensity marks higher F1; soft amber highlights weaker F1 (below <code>0.60</code>). Note severe imbalance:
-                <code>drumming_dr</code> has <strong>545 clips (32.2%)</strong> while the remaining 10 classes have <strong>102–130 clips</strong> each.
+                Higher F1 appears darker; amber highlights scores below <code>0.60</code>. Drumming accounts for <strong>545 clips (32.2%)</strong> while the remaining 10 classes have <strong>102–130 clips</strong> each.
               </p>
               <div id="tePerClassMatrixWrap" class="table-wrap mt-8"></div>
               <div id="teSacDrCallout" class="te-callout mt-14"></div>
             </article>
 
-            <!-- D. Confusion Matrix & E. Participant-Level Performance -->
+            <!-- Confusion Matrix & Participant Distribution -->
             <article class="card">
               <div class="section-head">
                 <div>
-                  <span class="eyebrow">Sections D &amp; E · Model-Specific Diagnostics</span>
-                  <h3>Confusion Matrix &amp; Anonymized Participant-Level Performance</h3>
+                  <span class="eyebrow">Diagnostics</span>
+                  <h3>Confusion Matrix &amp; Participant-Level Accuracy</h3>
                 </div>
-                <div id="teModelTabs" class="eval-model-tabs" role="tablist" aria-label="Select Task 4 model"></div>
+                <div id="teModelTabs" class="eval-model-tabs" role="tablist" aria-label="Select benchmark model"></div>
               </div>
               <p id="teSelectedModelMeta" class="muted small mt-8"></p>
 
-              <h4 class="mt-14">Confusion Matrix (Rows = Actual Class · Columns = Predicted Class)</h4>
+              <h4 class="mt-14">Confusion Matrix (Rows = Actual · Columns = Predicted)</h4>
               <div id="teCmWrap" class="table-wrap mt-8"></div>
 
-              <h4 class="mt-14">Anonymized Participant-Level Accuracy Distribution (N=32 · No IDs Exposed)</h4>
+              <h4 class="mt-14">Anonymized Participant-Level Accuracy (N=32)</h4>
               <div id="teParticipantStatsGrid" class="qa-metrics-grid mt-8"></div>
               <div id="teParticipantDistChart" class="te-part-chart mt-8"></div>
               <p class="muted small mt-8">
-                <strong>Why participant-grouped evaluation matters:</strong> keeping every clip from a person in the same fold prevents the model from memorizing individual body proportions or camera setups.
-                Large spread across individuals (<code>min–max</code>) shows that unseen-person generalization varies substantially between participants.
+                Keeping all clips from a participant in the same fold prevents identity leakage and reveals how accuracy varies across unseen individuals.
               </p>
             </article>
 
-            <!-- F. Research Limitations -->
-            <div class="two-col-grid">
-              <article class="card">
-                <span class="eyebrow">Section F · Research Integrity</span>
-                <h3>Research Limitations</h3>
-                <ul id="teLimitationsList" class="clean-list small"></ul>
-              </article>
-
-              <article class="card">
-                <span class="eyebrow">Section F · Unavailable / Excluded Data</span>
-                <h3>Unavailable Metrics &amp; Separation Notice</h3>
-                <ul id="teUnavailableList" class="clean-list small"></ul>
-              </article>
-            </div>
+            <!-- Expandable Limitations & Technical Details -->
+            <details class="card secondary-details">
+              <summary>Limitations &amp; Technical Details</summary>
+              <div class="two-col-grid mt-14">
+                <div>
+                  <h4>Research Limitations</h4>
+                  <ul id="teLimitationsList" class="clean-list small mt-8"></ul>
+                </div>
+                <div>
+                  <h4>Unavailable Metrics &amp; Modality Scope</h4>
+                  <ul id="teUnavailableList" class="clean-list small mt-8"></ul>
+                </div>
+              </div>
+            </details>
           </div>
         </section>
 
@@ -1312,9 +1395,9 @@
           <article class="card">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Account Report History</span>
-                <h3>Previous Behavioral Screening-Support Reports</h3>
-                <p class="muted small">Derived summaries stored under your account (raw video files were deleted at processing time).</p>
+                <span class="eyebrow">History</span>
+                <h3>Previous Reports</h3>
+                <p class="muted small">Derived summary reports stored under your account. Uploaded videos are deleted right after processing.</p>
               </div>
               <button type="button" id="refreshReportsBtn" class="btn-secondary btn-sm">Refresh</button>
             </div>
@@ -1356,15 +1439,93 @@
             </p>
             <div class="disclaimer-box mt-14">
               <div>
-                <strong>Clinical &amp; Ethical Boundary:</strong> Behavioral indicators extracted from short clips do not constitute an
-                autism spectrum disorder diagnosis. Outputs must never label a child as autistic or non-autistic autonomously and should
-                only aid structured review alongside qualified pediatric specialists.
+                <strong>Clinical &amp; Ethical Boundary:</strong> ASDInsight is an academic, non-diagnostic research prototype —
+                <strong>not a medical or clinical diagnostic tool</strong>. Behavioral indicators and offline ROMP2D model outputs
+                never constitute an autism spectrum disorder diagnosis, must never label a child as autistic or non-autistic, and
+                should only support structured educational review alongside qualified specialists.
               </div>
+            </div>
+            <div class="mt-14">
+              <h4>Security &amp; Privacy Architecture</h4>
+              <ul class="clean-list small">
+                <li><strong>Local Accounts:</strong> Registered accounts use per-user salted <code>scrypt</code> password hashes, CSRF tokens, and HTTP-only session cookies in local SQLite.</li>
+                <li><strong>Zero-Retention Video:</strong> Uploaded raw videos are decoded inside an isolated temporary folder and deleted automatically after processing.</li>
+              </ul>
             </div>
           </article>
         </section>
 
-        <!-- PAGE 8: SETTINGS -->
+        <!-- PAGE 8: PROFILE -->
+        <section id="profileView" class="page-view" hidden>
+          <div id="profileFeedback" class="feedback-banner" hidden></div>
+
+          <article class="card profile-header-card">
+            <div class="profile-identity">
+              <div class="profile-avatar-lg" id="profileAvatarLg" aria-hidden="true">--</div>
+              <div class="profile-identity-text">
+                <div class="profile-title-row">
+                  <h3 id="profileFullName">User</h3>
+                  <span class="status-pill pill-indigo" id="profileAccountBadge">Local account</span>
+                </div>
+                <p class="muted small" id="profileEmail">—</p>
+              </div>
+            </div>
+            <div class="profile-header-actions">
+              <button type="button" class="btn-primary btn-sm" id="profileEditBtn" data-goto="settingsView">Edit Preferences</button>
+              <button type="button" class="btn-secondary btn-sm" data-goto="reportsView">My Reports</button>
+            </div>
+          </article>
+
+          <div id="profileDemoNotice" class="disclaimer-box" role="note" hidden>
+            <div>
+              <strong>Temporary Demo Session:</strong> You are signed in with a local demonstration account. Profile edits are disabled for demo sessions — register an email and password account to save persistent profile settings.
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <article class="card">
+              <span class="eyebrow">Account Details</span>
+              <h3>Identity &amp; Preferences</h3>
+              <dl class="profile-meta-grid">
+                <div>
+                  <dt>Account Type</dt>
+                  <dd id="profileAccountType">—</dd>
+                </div>
+                <div>
+                  <dt>Date Joined</dt>
+                  <dd id="profileCreatedAt">—</dd>
+                </div>
+                <div>
+                  <dt>Default Export Format</dt>
+                  <dd id="profileExportFmt">—</dd>
+                </div>
+                <div>
+                  <dt>Email / Identifier</dt>
+                  <dd id="profileEmailDetail">—</dd>
+                </div>
+              </dl>
+            </article>
+
+            <article class="card">
+              <span class="eyebrow">Activity Summary</span>
+              <h3>Workspace History</h3>
+              <div class="profile-kpi-grid">
+                <div class="method-box">
+                  <span class="kpi-label">Saved Analyses</span>
+                  <strong class="kpi-value" id="profileTotalAnalyses">0</strong>
+                  <p class="muted small">Derived summaries stored for this account.</p>
+                </div>
+                <div class="method-box">
+                  <span class="kpi-label">Recent Reports</span>
+                  <strong class="kpi-value" id="profileRecentCount">0</strong>
+                  <p class="muted small">Available for PDF, HTML, or JSON export.</p>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- PAGE 9: SETTINGS -->
         <section id="settingsView" class="page-view" hidden>
           <div class="two-col-grid">
             <article class="card">
@@ -1410,6 +1571,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=22a"></script>
+  <script src="/static/app.js?v=22a2"></script>
 </body>
 </html>

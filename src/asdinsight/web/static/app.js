@@ -10,12 +10,15 @@
     temporalEvalView: ["Research", "Model Evaluation"],
     reportsView: ["Research", "Previous Reports"],
     aboutView: ["Information", "About ASDInsight"],
+    profileView: ["Account", "Profile"],
     settingsView: ["Information", "Settings"],
   };
 
   let authMode = "signin";
   let currentUser = null;
   let sessionGeneration = 0;
+  let currentPageId = "dashboardView";
+  let navHistory = [];
   let selectedVideoFile = null;
   let previewObjectUrl = null;
   let currentResult = null;
@@ -153,8 +156,8 @@
       ? "Create Your Account"
       : "Sign In to ASDInsight";
     document.getElementById("authSubtitle").textContent = isCreate
-      ? "Register a local workspace account with scrypt password hashing."
-      : "Access the screening dashboard, video quality pipeline, and your saved reports.";
+      ? "Register a local account to save workspace reports."
+      : "Access your movement analysis workspace and research reports.";
     document.getElementById("authSubmitBtn").textContent = isCreate ? "Create Account" : "Sign In";
     hideBanner(authFeedback);
   }
@@ -291,10 +294,37 @@
     document.getElementById("audioCuesField").value = "";
     document.getElementById("skeletonJsonField").value = "";
 
-    // Reset header user pill
+    // Reset header user pill, dropdown & internal history stack
+    closeUserMenu(false);
+    navHistory = [];
+    currentPageId = "dashboardView";
+    const backBtn = document.getElementById("internalBackBtn");
+    if (backBtn) backBtn.hidden = true;
+    try {
+      if (window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    } catch { /* ignore restricted history contexts */ }
     document.getElementById("userInitialsBadge").textContent = "--";
     document.getElementById("userNameText").textContent = "User";
-    document.getElementById("userAuthModeText").textContent = "Signed Out";
+    document.getElementById("userAuthModeText").textContent = "Signed out";
+
+    // Clear profile view
+    const profAvatar = document.getElementById("profileAvatarLg");
+    if (profAvatar) {
+      profAvatar.textContent = "--";
+      document.getElementById("profileFullName").textContent = "User";
+      document.getElementById("profileAccountBadge").textContent = "Signed out";
+      document.getElementById("profileEmail").textContent = "—";
+      document.getElementById("profileEmailDetail").textContent = "—";
+      document.getElementById("profileAccountType").textContent = "—";
+      document.getElementById("profileCreatedAt").textContent = "—";
+      document.getElementById("profileExportFmt").textContent = "—";
+      document.getElementById("profileTotalAnalyses").textContent = "0";
+      document.getElementById("profileRecentCount").textContent = "0";
+      document.getElementById("profileDemoNotice").hidden = true;
+      hideBanner(document.getElementById("profileFeedback"));
+    }
 
     // Clear dashboard KPIs and cached lists
     document.getElementById("welcomeUserHeading").textContent = "Welcome to ASDInsight";
@@ -321,11 +351,11 @@
     // Clear isolated MMASD research activity-recognition state
     researchActivityStatus = null;
     researchEligibleAnalyses = [];
-    document.getElementById("dashRaAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
-    document.getElementById("dashRaModelStatusPill").textContent = "Activity Model: Signed Out";
+    document.getElementById("dashRaAsdStatusPill").textContent = "Research only";
+    document.getElementById("dashRaModelStatusPill").textContent = "Signed out";
     document.getElementById("dashRaModelStatusPill").className = "status-pill pill-outline";
-    document.getElementById("raAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
-    document.getElementById("raModelStatusPill").textContent = "Activity Model: Signed Out";
+    document.getElementById("raAsdStatusPill").textContent = "Research only";
+    document.getElementById("raModelStatusPill").textContent = "Signed out";
     document.getElementById("raModelStatusPill").className = "status-pill pill-outline";
     document.getElementById("raStatusMessage").textContent = "Sign in to check research artifact status.";
     document.getElementById("raMetadataGrid").innerHTML = "";
@@ -357,7 +387,7 @@
     // Clear Research Evaluation dashboard state
     researchEvalData = null;
     activeEvalModelName = null;
-    document.getElementById("reAsdStatusPill").textContent = "ASD Diagnostic Model: Unavailable";
+    document.getElementById("reAsdStatusPill").textContent = "Research only";
     document.getElementById("reEvalStatusPill").textContent = "Evaluation: Signed Out";
     document.getElementById("reEvalStatusPill").className = "status-pill pill-outline";
     document.getElementById("reStatusMessage").textContent = "Sign in to load evaluation artifacts.";
@@ -373,14 +403,14 @@
     document.getElementById("reLimitationsList").innerHTML = "";
     hideBanner(document.getElementById("researchEvalFeedback"));
 
-    // Clear Task 4 Temporal Model Evaluation dashboard state
+    // Clear Temporal Model Evaluation dashboard state
     temporalEvalData = null;
     activeTemporalModelName = null;
     isTemporalEvalLoading = false;
-    document.getElementById("teAsdStatusPill").textContent = "ASD Diagnostic: Unavailable";
-    document.getElementById("teStatusPill").textContent = "Signed Out";
+    document.getElementById("teAsdStatusPill").textContent = "Research only";
+    document.getElementById("teStatusPill").textContent = "Signed out";
     document.getElementById("teStatusPill").className = "status-pill pill-outline";
-    document.getElementById("teStatusMessage").textContent = "Sign in to load Task 4 evaluation artifacts.";
+    document.getElementById("teStatusMessage").textContent = "Sign in to load model benchmark results.";
     document.getElementById("temporalEvalContent").hidden = true;
     document.getElementById("teLoadingRow").hidden = true;
     document.getElementById("teRetryRow").hidden = true;
@@ -423,6 +453,8 @@
   }
 
   document.getElementById("logoutBtn").addEventListener("click", async () => {
+    sessionGeneration += 1;
+    currentUser = null;
     try {
       await apiJson("/api/v1/auth/logout", { method: "POST" });
     } catch {
@@ -435,9 +467,190 @@
     hideBanner(authFeedback);
   });
 
-  // ---------------- NAVIGATION ----------------
+  // ---------------- ACCOUNT DROPDOWN & PROFILE ----------------
 
-  function navigateTo(pageId) {
+  const userMenuBtn = document.getElementById("userMenuBtn");
+  const userMenuDropdown = document.getElementById("userMenuDropdown");
+  const userMenuWrap = document.getElementById("userMenuWrap");
+
+  function getUserMenuItems() {
+    return userMenuDropdown ? Array.from(userMenuDropdown.querySelectorAll('[role="menuitem"]')) : [];
+  }
+
+  function closeUserMenu(returnFocus = false) {
+    if (!userMenuDropdown || !userMenuBtn) return;
+    userMenuDropdown.hidden = true;
+    userMenuBtn.setAttribute("aria-expanded", "false");
+    if (returnFocus) userMenuBtn.focus();
+  }
+
+  function openUserMenu(focusFirst = false) {
+    if (!userMenuDropdown || !userMenuBtn || !currentUser) return;
+    userMenuDropdown.hidden = false;
+    userMenuBtn.setAttribute("aria-expanded", "true");
+    if (focusFirst) {
+      const items = getUserMenuItems();
+      if (items.length) items[0].focus();
+    }
+  }
+
+  if (userMenuBtn && userMenuDropdown) {
+    userMenuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (userMenuDropdown.hidden) {
+        openUserMenu(false);
+      } else {
+        closeUserMenu(false);
+      }
+    });
+
+    userMenuBtn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openUserMenu(true);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        openUserMenu(false);
+        const items = getUserMenuItems();
+        if (items.length) items[items.length - 1].focus();
+      }
+    });
+
+    userMenuDropdown.addEventListener("keydown", (e) => {
+      const items = getUserMenuItems();
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeUserMenu(true);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (items.length) items[(idx + 1) % items.length].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (items.length) items[(idx - 1 + items.length) % items.length].focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        if (items.length) items[0].focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        if (items.length) items[items.length - 1].focus();
+      }
+    });
+
+    userMenuDropdown.querySelectorAll("[data-menu-action]").forEach((item) => {
+      item.addEventListener("click", () => {
+        const action = item.dataset.menuAction;
+        closeUserMenu(false);
+        if (action === "profile") navigateTo("profileView");
+        if (action === "settings") navigateTo("settingsView");
+        if (action === "reports") navigateTo("reportsView");
+        if (action === "logout") document.getElementById("logoutBtn").click();
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (userMenuWrap && !userMenuWrap.contains(e.target) && !userMenuDropdown.hidden) {
+        closeUserMenu(false);
+      }
+    });
+  }
+
+  function formatExportLabel(code) {
+    if (code === "pdf") return "PDF Report";
+    if (code === "html") return "Printable HTML";
+    if (code === "json") return "Structured JSON";
+    return code || "—";
+  }
+
+  function renderProfileIdentity(user) {
+    if (!user) return;
+    const isDemo = Boolean(user.is_demo);
+    document.getElementById("profileAvatarLg").textContent = initialsFromName(user.full_name);
+    document.getElementById("profileFullName").textContent = user.full_name || "User";
+    document.getElementById("profileEmail").textContent = user.email || "—";
+    document.getElementById("profileEmailDetail").textContent = user.email || "—";
+    const badge = document.getElementById("profileAccountBadge");
+    badge.textContent = isDemo ? "Demo session" : "Local account";
+    badge.className = isDemo ? "status-pill pill-warn" : "status-pill pill-indigo";
+    document.getElementById("profileAccountType").textContent = isDemo
+      ? "Local demo session (temporary)"
+      : "Registered local account";
+    const createdRaw = user.created_at_utc ? String(user.created_at_utc) : "";
+    let createdText = "—";
+    if (createdRaw) {
+      const parsed = new Date(createdRaw);
+      createdText = Number.isNaN(parsed.getTime())
+        ? createdRaw.slice(0, 10)
+        : parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    }
+    document.getElementById("profileCreatedAt").textContent = createdText;
+    document.getElementById("profileExportFmt").textContent = formatExportLabel(user.preferred_export);
+    document.getElementById("profileDemoNotice").hidden = !isDemo;
+    document.getElementById("profileEditBtn").hidden = isDemo;
+  }
+
+  async function loadProfileView() {
+    if (!currentUser) return;
+    const gen = sessionGeneration;
+    const fb = document.getElementById("profileFeedback");
+    hideBanner(fb);
+    renderProfileIdentity(currentUser);
+    try {
+      const [me, dash] = await Promise.all([
+        apiJson("/api/v1/auth/me"),
+        apiJson("/api/v1/dashboard"),
+      ]);
+      if (gen !== sessionGeneration || !currentUser) return;
+      currentUser = me;
+      document.getElementById("userInitialsBadge").textContent = initialsFromName(me.full_name);
+      document.getElementById("userNameText").textContent = me.full_name;
+      document.getElementById("userAuthModeText").textContent = me.is_demo ? "Demo session" : "Local account";
+      renderProfileIdentity(me);
+      document.getElementById("profileTotalAnalyses").textContent = String(dash.total_analyses ?? 0);
+      document.getElementById("profileRecentCount").textContent = String((dash.recent_reports || []).length);
+    } catch (err) {
+      if (gen !== sessionGeneration) return;
+      if (!handleAuthExpired(err)) {
+        showBanner(fb, `Could not refresh profile details: ${err.message}`);
+      }
+    }
+  }
+
+  // ---------------- NAVIGATION & INTERNAL BACK STACK ----------------
+
+  const internalBackBtn = document.getElementById("internalBackBtn");
+
+  function syncBackButtonVisibility() {
+    if (!internalBackBtn) return;
+    internalBackBtn.hidden = !currentUser || currentPageId === "dashboardView";
+  }
+
+  function navigateTo(pageId, opts = {}) {
+    const { fromBack = false, fromPopState = false, replace = false } = opts;
+    if (!(pageId in PAGE_TITLES)) pageId = "dashboardView";
+
+    const prevPageId = currentPageId;
+    if (!fromBack && !fromPopState && !replace && prevPageId && prevPageId !== pageId) {
+      if (navHistory[navHistory.length - 1] !== prevPageId) {
+        navHistory.push(prevPageId);
+      }
+      if (navHistory.length > 30) navHistory.shift();
+    }
+    currentPageId = pageId;
+
+    if (!fromPopState && currentUser) {
+      try {
+        const state = { asdPage: pageId };
+        const hash = `#${pageId}`;
+        if (replace) {
+          window.history.replaceState(state, "", hash);
+        } else if (prevPageId !== pageId || window.location.hash !== hash) {
+          window.history.pushState(state, "", hash);
+        }
+      } catch { /* ignore restricted history contexts */ }
+    }
+
+    closeUserMenu(false);
     document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
       const isActive = btn.dataset.page === pageId;
       btn.classList.toggle("active", isActive);
@@ -455,6 +668,7 @@
     const [kicker, title] = PAGE_TITLES[pageId] || ["ASDInsight", "Workspace"];
     document.getElementById("headerKicker").textContent = kicker;
     document.getElementById("headerTitle").textContent = title;
+    syncBackButtonVisibility();
     sidebar.classList.remove("open");
     const bd = document.getElementById("sidebarBackdrop");
     if (bd) bd.hidden = true;
@@ -462,12 +676,50 @@
 
     if (pageId === "dashboardView") loadDashboard();
     if (pageId === "researchView") loadDatasets();
-    if (pageId === "researchDemoView") loadResearchDemoPage();
+    if (pageId === "researchDemoView") {
+      if (!(fromBack && researchActivityStatus)) loadResearchDemoPage();
+    }
     if (pageId === "researchEvalView") loadResearchEvaluationPage();
     if (pageId === "temporalEvalView") loadTemporalEvaluationPage();
     if (pageId === "reportsView") loadPreviousReports();
+    if (pageId === "profileView") loadProfileView();
     if (pageId === "settingsView") syncSettingsView();
   }
+
+  function goBack() {
+    if (!currentUser) return;
+    let target = null;
+    while (navHistory.length > 0) {
+      const candidate = navHistory.pop();
+      if (candidate && candidate !== currentPageId && candidate in PAGE_TITLES) {
+        target = candidate;
+        break;
+      }
+    }
+    if (!target) target = "dashboardView";
+    navigateTo(target, { fromBack: true, replace: true });
+  }
+
+  if (internalBackBtn) {
+    internalBackBtn.addEventListener("click", goBack);
+  }
+
+  window.addEventListener("popstate", (e) => {
+    if (!currentUser) return;
+    const statePage = e.state && e.state.asdPage;
+    const hashPage = (window.location.hash || "").replace(/^#/, "");
+    const target = (statePage && statePage in PAGE_TITLES)
+      ? statePage
+      : (hashPage && hashPage in PAGE_TITLES)
+        ? hashPage
+        : "dashboardView";
+    if (target !== currentPageId) {
+      // Trim matching entry from local stack to prevent loop after browser back
+      const idx = navHistory.lastIndexOf(target);
+      if (idx >= 0) navHistory = navHistory.slice(0, idx);
+      navigateTo(target, { fromPopState: true, fromBack: true });
+    }
+  });
 
   document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
     btn.addEventListener("click", () => navigateTo(btn.dataset.page));
@@ -512,26 +764,34 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && sidebar.classList.contains("open")) {
-      sidebar.classList.remove("open");
-      if (sidebarBackdrop) sidebarBackdrop.hidden = true;
-      document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", "false");
+    if (e.key === "Escape") {
+      if (userMenuDropdown && !userMenuDropdown.hidden) {
+        closeUserMenu(true);
+      }
+      if (sidebar.classList.contains("open")) {
+        sidebar.classList.remove("open");
+        if (sidebarBackdrop) sidebarBackdrop.hidden = true;
+        document.getElementById("mobileMenuBtn").setAttribute("aria-expanded", "false");
+      }
     }
   });
 
   async function enterAuthenticatedApp(user) {
     currentUser = user;
+    navHistory = [];
+    currentPageId = "dashboardView";
     authPage.hidden = true;
     appShell.hidden = false;
 
     document.getElementById("userInitialsBadge").textContent = initialsFromName(user.full_name);
     document.getElementById("userNameText").textContent = user.full_name;
     document.getElementById("userAuthModeText").textContent = user.is_demo
-      ? "Local Demo Session"
-      : "Hashed Account";
+      ? "Demo session"
+      : "Local account";
 
     syncSettingsView();
-    navigateTo("dashboardView");
+    renderProfileIdentity(user);
+    navigateTo("dashboardView", { replace: true });
   }
 
   function syncSettingsView() {
@@ -547,6 +807,7 @@
   // ---------------- DASHBOARD ----------------
 
   async function loadDashboard() {
+    if (!currentUser) return;
     const gen = sessionGeneration;
     try {
       const data = await apiJson("/api/v1/dashboard");
@@ -561,12 +822,14 @@
         `${data.available_local_datasets} / ${data.total_registered_datasets} folders populated`;
 
       const modelPill = document.getElementById("headerModelPill");
-      if (data.model_loaded) {
-        modelPill.textContent = `Model Ready (${data.model_version || "loaded"})`;
-        modelPill.className = "status-pill pill-seafoam";
-      } else {
-        modelPill.textContent = "Indicators Active · No Classifier Bundle";
-        modelPill.className = "status-pill pill-warn";
+      if (modelPill) {
+        if (data.model_loaded) {
+          modelPill.textContent = `Model Ready (${data.model_version || "loaded"})`;
+          modelPill.className = "status-pill pill-seafoam";
+        } else {
+          modelPill.textContent = "Indicators Active · No Classifier Bundle";
+          modelPill.className = "status-pill pill-warn";
+        }
       }
 
       const recentEl = document.getElementById("dashRecentList");
@@ -681,17 +944,17 @@
       if (gen !== sessionGeneration) return;
       researchActivityStatus = st;
       const asdLabel = st.asd_diagnostic_model_status === "unavailable"
-        ? "ASD Diagnostic Model: Unavailable"
-        : "ASD Diagnostic Model: Loaded";
-      const asdClass = `status-pill ${st.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+        ? "Research only"
+        : "Model loaded";
+      const asdClass = `status-pill ${st.asd_diagnostic_model_status === "unavailable" ? "pill-outline" : "pill-seafoam"}`;
       asdPill.textContent = asdLabel;
       asdPill.className = asdClass;
       dashAsdPill.textContent = asdLabel;
       dashAsdPill.className = asdClass;
 
       const modelLabel = st.available
-        ? "Activity Model: Experimental Ready"
-        : `Activity Model: Unavailable (${st.status})`;
+        ? "Offline model ready"
+        : "Offline model unavailable";
       const modelClass = `status-pill ${st.available ? "pill-seafoam" : "pill-danger"}`;
       modelPill.textContent = modelLabel;
       modelPill.className = modelClass;
@@ -713,16 +976,16 @@
           ? `${fmt(ev.cv_macro_f1_mean)} ± ${fmt(ev.cv_macro_f1_std || 0)}`
           : "N/A";
         const chips = [
-          ["Dataset / Modality", `${prov.dataset_source} · ${prov.modality}`],
-          ["Selected Baseline", prov.model_name],
+          ["Dataset / Modality", `${prov.dataset_source} · ROMP 2D`],
+          ["Selected Baseline", prettyModelName(prov.model_name)],
           ["Sample / Participants", `${ev.num_valid_records ?? "N/A"} clips · ${ev.num_participants ?? "N/A"} participants`],
           ["Classes / Features", `${(st.classes || []).length} classes · ${st.expected_feature_count} features`],
           ["OOF Macro-F1", fmt(ev.oof_macro_f1)],
           ["OOF Balanced Accuracy", fmt(ev.oof_balanced_accuracy)],
           ["Training Macro-F1", fmt(ev.training_macro_f1_mean)],
           ["CV Macro-F1 (5-fold)", cvStr],
-          ["Train-to-OOF F1 Gap", fmt(ev.overfitting_gap_macro_f1)],
-          ["Artifact ID / Schema", `${prov.artifact_id} · v${prov.feature_schema_version}`],
+          ["Generalization Gap", fmt(ev.overfitting_gap_macro_f1)],
+          ["Model Version", `v${prov.feature_schema_version} baseline`],
         ];
         metaGrid.innerHTML = chips
           .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
@@ -731,8 +994,7 @@
 
         if (ev.overfitting_gap_macro_f1 !== null && ev.overfitting_gap_macro_f1 !== undefined) {
           overfitText.textContent =
-            `Training Macro-F1 (${fmt(ev.training_macro_f1_mean)}) minus OOF Macro-F1 (${fmt(ev.oof_macro_f1)}) = ${fmt(ev.overfitting_gap_macro_f1)}. ` +
-            "This substantial gap indicates overfitting on the small 110-clip subset. Results are preliminary ordinary participant-grouped CV, NOT independent external validation and NOT ASD screening.";
+            `In the original v1 baseline (110 clips, 31 participants), Training Macro-F1 was ${fmt(ev.training_macro_f1_mean)} versus Out-of-fold Macro-F1 of ${fmt(ev.oof_macro_f1)} — a gap of ${fmt(ev.overfitting_gap_macro_f1)} (${(Number(ev.overfitting_gap_macro_f1) * 100).toFixed(2)} percentage points). This reflects limited generalization on the small 110-clip subset and does not describe the full-cohort benchmark models shown in Model Evaluation.`;
           overfitBox.hidden = false;
         } else {
           overfitBox.hidden = true;
@@ -749,9 +1011,9 @@
       if (gen !== sessionGeneration) return;
       if (handleAuthExpired(err)) return;
       researchActivityStatus = null;
-      modelPill.textContent = "Activity Model: Status Unavailable";
+      modelPill.textContent = "Status unavailable";
       modelPill.className = "status-pill pill-danger";
-      dashModelPill.textContent = "Activity Model: Status Unavailable";
+      dashModelPill.textContent = "Status unavailable";
       dashModelPill.className = "status-pill pill-danger";
       msgEl.textContent = `Could not inspect research model status: ${err.message}`;
       metaGrid.hidden = true;
@@ -823,10 +1085,8 @@
       pill.textContent = "Incompatible Domain (MediaPipe ≠ ROMP 2D)";
       pill.className = "status-pill pill-danger";
       compatWarn.textContent =
-        "Prediction blocked: this live video_upload used MediaPipe (auto torso-length normalization, 15 FPS subsampled, Pose 33 landmarks" +
-        (hasActiveFaceIris ? ", active face/iris ratios" : "") +
-        "), which is NOT interchangeable with the MMASD ROMP 2D training distribution (shoulder_width, assumed 30 FPS, zero face/iris/audio). " +
-        "No compatible MediaPipe-native model is trained yet.";
+        "Video movement measurements are supported. Activity classification currently requires compatible research skeleton data" +
+        (hasActiveFaceIris ? " (this clip includes active face and iris ratios absent in training)." : ".");
       compatWarn.hidden = false;
     } else if (item.eligible && !item.will_use_median_imputation) {
       pill.textContent = "Eligible (Complete)";
@@ -945,7 +1205,7 @@
         body: JSON.stringify(payload),
       });
       renderResearchActivityPrediction(pred);
-      showBanner(fb, "Experimental activity prediction returned from the verified MMASD research API.", false);
+      showBanner(fb, "Activity prediction completed.", false);
     } catch (err) {
       if (!handleAuthExpired(err)) {
         showBanner(fb, `Activity prediction unavailable: ${err.message}`);
@@ -1027,34 +1287,34 @@
       const data = await apiJson("/api/v1/research/activity/evaluation");
       researchEvalData = data;
       asdPill.textContent = data.asd_diagnostic_model_status === "unavailable"
-        ? "ASD Diagnostic Model: Unavailable"
-        : "ASD Diagnostic Model: Loaded";
-      asdPill.className = `status-pill ${data.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+        ? "Research only"
+        : "Model loaded";
+      asdPill.className = `status-pill ${data.asd_diagnostic_model_status === "unavailable" ? "pill-outline" : "pill-seafoam"}`;
 
       if (!data.available) {
-        statusPill.textContent = `Evaluation: Unavailable (${data.status})`;
+        statusPill.textContent = "Unavailable";
         statusPill.className = "status-pill pill-danger";
         msgEl.textContent = data.status_message;
         content.hidden = true;
         return;
       }
 
-      statusPill.textContent = "Evaluation: Verified Offline CV";
+      statusPill.textContent = "Legacy v1 results";
       statusPill.className = "status-pill pill-seafoam";
       msgEl.textContent = data.status_message;
       document.getElementById("reDisclaimerText").textContent = data.disclaimer;
-      document.getElementById("reArtifactBadge").textContent = `${data.artifact_id || "MMASD"} · schema v${data.feature_schema_version || "?"}`;
+      document.getElementById("reArtifactBadge").textContent = "Legacy v1 baseline";
 
       // A. Experiment overview
       const overviewChips = [
         ["Dataset", data.dataset_source],
-        ["Feature Representation", `ROMP 2D skeleton features (${data.modality}, ${data.usable_feature_count ?? "?"} usable)`],
-        ["Number of Clips", String(data.num_clips ?? "N/A")],
-        ["Number of Participants", String(data.num_participants ?? "N/A")],
-        ["Number of Classes", String(data.num_classes ?? "N/A")],
-        ["Evaluation Strategy", data.split_strategy || "N/A"],
-        ["Grouping Variable", data.grouping_variable || "subject_id"],
-        ["Target Variable", data.target_variable || "activity_label"],
+        ["Representation", `ROMP 2D (${data.usable_feature_count ?? "?"} features)`],
+        ["Clips", String(data.num_clips ?? "N/A")],
+        ["Participants", String(data.num_participants ?? "N/A")],
+        ["Activity Classes", String(data.num_classes ?? "N/A")],
+        ["Validation Split", "5-Fold Grouped CV"],
+        ["Grouping", "By participant"],
+        ["Target", "Activity class"],
       ];
       document.getElementById("reOverviewGrid").innerHTML = overviewChips
         .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
@@ -1080,31 +1340,31 @@
         {
           label: "OOF Macro-F1 (Unseen)",
           value: fmt(selected.oof_macro_f1),
-          desc: "Average F1 across all 11 activities on pooled unseen-participant predictions. Higher is better (max 1.0).",
+          desc: "Average F1 across all 11 activities on pooled unseen-participant predictions.",
           warn: false,
         },
         {
           label: "OOF Balanced Accuracy",
           value: fmt(selected.oof_balanced_accuracy),
-          desc: "Average recall across all 11 classes so no single activity dominates the accuracy score.",
+          desc: "Average recall across all 11 classes.",
           warn: false,
         },
         {
           label: "CV Macro-F1 (5-Fold)",
           value: cvText,
-          desc: "Mean ± standard deviation across the 5 participant-grouped validation folds.",
+          desc: "Mean ± standard deviation across 5 participant-grouped folds.",
           warn: false,
         },
         {
           label: "Training Macro-F1 (Seen)",
           value: fmt(selected.training_macro_f1_mean),
-          desc: "Score on data the model already trained on. NOT evidence of generalization.",
+          desc: "Fit on seen training clips rather than unseen participants.",
           warn: true,
         },
         {
-          label: "Train-to-OOF F1 Gap",
+          label: "Generalization Gap",
           value: fmt(selected.overfitting_gap_macro_f1),
-          desc: "Training Macro-F1 minus OOF Macro-F1. Large positive gaps signal overfitting.",
+          desc: "Training Macro-F1 minus out-of-fold Macro-F1.",
           warn: true,
         },
       ];
@@ -1119,7 +1379,7 @@
       const ovBox = document.getElementById("reOverfitCallout");
       if (selected.overfitting_gap_macro_f1 !== null && selected.overfitting_gap_macro_f1 !== undefined) {
         document.getElementById("reOverfitText").textContent =
-          `${prettyModelName(selected.model_name)} scored ${fmt(selected.training_macro_f1_mean)} on training folds vs. ${fmt(selected.oof_macro_f1)} on unseen out-of-fold participants (gap = ${fmt(selected.overfitting_gap_macro_f1)}). Results are preliminary and NOT externally validated.`;
+          `The original ${prettyModelName(selected.model_name)} v1 baseline scored ${fmt(selected.training_macro_f1_mean)} on training folds vs. ${fmt(selected.oof_macro_f1)} on unseen out-of-fold participants (gap = ${fmt(selected.overfitting_gap_macro_f1)}, ${(Number(selected.overfitting_gap_macro_f1) * 100).toFixed(2)} percentage points). This small-sample baseline reflects limited generalization and is distinct from the optimized full-cohort models in Model Evaluation.`;
         ovBox.hidden = false;
       } else {
         ovBox.hidden = true;
@@ -2396,6 +2656,7 @@
       currentUser = updated;
       document.getElementById("userInitialsBadge").textContent = initialsFromName(updated.full_name);
       document.getElementById("userNameText").textContent = updated.full_name;
+      renderProfileIdentity(updated);
       showBanner(fb, "Settings saved.", false);
     } catch (err) {
       if (!handleAuthExpired(err)) {
@@ -2535,22 +2796,22 @@
     const content = document.getElementById("temporalEvalContent");
     const asdPill = document.getElementById("teAsdStatusPill");
     const statusPill = document.getElementById("teStatusPill");
-    document.getElementById("teStatusMessage").textContent = data.status_message;
+    document.getElementById("teStatusMessage").textContent = "Compare six motor activity recognition models trained on 1,693 MMASD skeleton clips from 32 participants.";
 
     asdPill.textContent = data.asd_diagnostic_model_status === "unavailable"
-      ? "ASD Diagnostic: Unavailable"
-      : "ASD Diagnostic: Loaded";
-    asdPill.className = `status-pill ${data.asd_diagnostic_model_status === "unavailable" ? "pill-warn" : "pill-seafoam"}`;
+      ? "Research only"
+      : "Model loaded";
+    asdPill.className = `status-pill ${data.asd_diagnostic_model_status === "unavailable" ? "pill-outline" : "pill-seafoam"}`;
 
     if (!data.available || !data.models.length) {
-      statusPill.textContent = `Artifacts: ${data.status}`;
+      statusPill.textContent = "Unavailable";
       statusPill.className = "status-pill pill-danger";
       content.hidden = true;
       document.getElementById("teRetryRow").hidden = false;
       return;
     }
 
-    statusPill.textContent = `Offline Verified (${data.models.length}/6 models)`;
+    statusPill.textContent = `${data.models.length} models loaded`;
     statusPill.className = "status-pill pill-seafoam";
     document.getElementById("teRetryRow").hidden = true;
     content.hidden = false;
@@ -2562,7 +2823,7 @@
       ["Clips", data.n_clips !== null ? data.n_clips.toLocaleString() : "Unavailable"],
       ["Participants", data.n_participants !== null ? String(data.n_participants) : "Unavailable"],
       ["Activity Classes", data.n_classes !== null ? String(data.n_classes) : "Unavailable"],
-      ["Evaluation Split", "3-Fold StratifiedGroupKFold"],
+      ["Validation Split", "3-Fold Grouped CV"],
     ];
     document.getElementById("teOverviewGrid").innerHTML = ov
       .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
@@ -2634,11 +2895,9 @@
         return `${esc(m.display_name)}: F1 ${s.sac_f1.toFixed(3)} (<code>sac→dr: ${s.sac_predicted_as_dr}</code>, <code>dr→sac: ${s.dr_predicted_as_sac}</code>)`;
       }).join(" · ");
     document.getElementById("teSacDrCallout").innerHTML = `
-      <strong>Weakest Class Highlight — <code>sing_and_clap_sac</code> vs. <code>drumming_dr</code>:</strong>
-      <code>sing_and_clap_sac</code> is the lowest-F1 class for every evaluated model because both activities involve seated rhythmic arm motion,
-      and <code>drumming_dr</code> dominates the dataset (<code>545</code> vs. <code>113</code> clips).
-      Tree models bias errors into <code>sac → dr</code>, whereas linear/kernel/GRU models under balanced weighting push errors into <code>dr → sac</code>.<br/>
-      <span class="small">${sacDetails}</span>`;
+      <strong>Lowest-F1 Class — Sing &amp; Clap vs. Drumming:</strong>
+      Sing &amp; Clap is the most challenging class across every model because both activities involve seated rhythmic arm motion and Drumming represents a larger share of clips (545 vs. 113).
+      <br/><span class="small">${sacDetails}</span>`;
 
     // Model selector tabs
     document.getElementById("teModelTabs").innerHTML = data.models.map((m) => `
@@ -2674,7 +2933,7 @@
       document.getElementById("teStatusPill").textContent = "Load Failed";
       document.getElementById("teStatusPill").className = "status-pill pill-danger";
       retryRow.hidden = false;
-      showBanner(fb, `Could not load Task 4 evaluation artifacts: ${err.message}`);
+      showBanner(fb, `Could not load model benchmark results: ${err.message}`);
     } finally {
       isTemporalEvalLoading = false;
       loading.hidden = true;
@@ -2702,7 +2961,7 @@
     try {
       const te = await apiJson("/api/v1/research/temporal-evaluation");
       if (!te.available || !(te.models || []).length) {
-        perfWrap.innerHTML = "<p class='muted small'>Offline Task 4 benchmark report is unavailable in this environment.</p>";
+        perfWrap.innerHTML = "<p class='muted small'>Benchmark report is unavailable in this environment.</p>";
         return;
       }
       const sorted = [...te.models].sort((a, b) => (b.macro_f1 || 0) - (a.macro_f1 || 0));

@@ -372,7 +372,50 @@
         "Prevented mobile chip wrapping on 390px auth screen.",
         "Added monotonic sessionGeneration guard in app.js eliminating stale 401 logout->demo-login session-expiry race."
       ],
-      "next_stage": "22B_research_inference_studio_and_charts"
+      "next_stage": "22A.1_user_requested_refinement"
+    },
+    "22A.1": {
+      "status": "COMPLETE_AWAITING_REVIEW",
+      "objective": "User-requested frontend refinement before Task 22B: viewport-fit full-screen authentication, clickable account dropdown and dedicated Profile view backed by existing endpoints, reduced technical clutter, concise research disclaimers on Login and Dashboard, global loop-free internal Back navigation, and plain-language Dashboard workflow cards with collapsible technical details.",
+      "files_changed": [
+        "src/asdinsight/web/static/index.html",
+        "src/asdinsight/web/static/styles.css",
+        "src/asdinsight/web/static/app.js",
+        "docs/research/backend_completion_progress.json"
+      ],
+      "screenshots": [
+        "docs/presentation/screenshots/task22a_refinement/01_auth_desktop_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/02_auth_laptop_1280x720.png",
+        "docs/presentation/screenshots/task22a_refinement/03_dashboard_desktop_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/04_profile_dropdown_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/05_profile_page_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/06_internal_back_nav_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/07_mobile_auth_390.png",
+        "docs/presentation/screenshots/task22a_refinement/08_mobile_dashboard_390.png",
+        "docs/presentation/screenshots/task22a_refinement/09_auth_1024x768.png",
+        "docs/presentation/screenshots/task22a_refinement/10_profile_registered_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/11_research_demo_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/12_legacy_v1_eval_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/13_model_eval_1440.png",
+        "docs/presentation/screenshots/task22a_refinement/14_methodology_1440.png"
+      ],
+      "bugs_fixed": [
+        "Fixed full-screen auth overflow on 1366x768, 1280x720, and 1024x768 using 100dvh, clamp() spacing, flexible SVG height, and height-based media queries.",
+        "Fixed Profile Workspace History boxes collapsing into 2 narrow columns of a 4-column .kpi-grid; replaced with dedicated 2-column .profile-kpi-grid and block-stacked KPI labels/values.",
+        "Hardened logoutBtn to bump sessionGeneration and clear currentUser before awaiting POST /api/v1/auth/logout, and guarded loadDashboard() when signed out.",
+        "Replaced verbose audit-style notices with concise 'For motor activity research only. Not intended for diagnosis.' and compact compatibility notice ('Video movement measurements are supported. Activity classification currently requires compatible research skeleton data.'), with technical details moved into expandable sections and Methodology.",
+        "Replaced lengthy legacy v1 overfitting paragraphs with compact Training (99.56%) vs. Out-of-fold (51.22%) vs. Generalization gap (48.34 pp) bar charts clearly scoped to the historical 110-clip baseline.",
+        "Removed internal task numbers, Section A-G labels, raw class codes, and internal filenames from primary user-facing pages; cleaned overview chip wrapping on Research Inference, Legacy v1 Evaluation, and Model Evaluation."
+      ],
+      "verification": {
+        "pytest": "206/206 passed",
+        "node_check": "PASS",
+        "pip_check": "No broken requirements found",
+        "health_endpoint": "model_loaded=false, model_version=null, ephemeral_only=true",
+        "protected_checksums": "v1 OK, stage14D OK, task4 45/45 OK, task17 4/4 OK, task18 2/2 OK, task19 1/1 OK, registry 5/5 ready verified",
+        "browser_viewports_no_scroll": "1920x1080, 1440x900, 1366x768, 1280x720, 1024x768 (natural scroll on 390x844)"
+      },
+      "next_stage": "22B_pending_manual_visual_review"
     }
   }
 }
