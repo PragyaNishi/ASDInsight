@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-labelledby="title desc">
+  <title id="title">ASDInsight — AI-Powered Human Movement Analysis and Motor Activity Recognition</title>
+  <desc id="desc">Branded header banner for ASDInsight featuring its pose-landmark emblem in Midnight Navy, Indigo, Violet, and Deep Teal.</desc>
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="58%" stop-color="#111C34"/>
+      <stop offset="100%" stop-color="#0F262A"/>
+    </linearGradient>
+    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="52%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="55%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <radialGradient id="glowIndigo" cx="18%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowTeal" cx="86%" cy="74%" r="44%">
+      <stop offset="0%" stop-color="#0D9488" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="cardClip">
+      <rect x="2" y="2" width="1196" height="276" rx="18"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Base card -->
+    <rect x="2" y="2" width="1196" height="276" rx="18" fill="url(#bgGrad)"/>
+    <rect x="2" y="2" width="1196" height="276" rx="18" fill="url(#glowIndigo)"/>
+    <rect x="2" y="2" width="1196" height="276" rx="18" fill="url(#glowTeal)"/>
+
+    <!-- Subtle top brand bar -->
+    <rect x="2" y="2" width="1196" height="5" fill="url(#accentBar)"/>
+
+    <!-- Subtle coordinate grid on right side -->
+    <g stroke="#334155" stroke-width="1" stroke-opacity="0.34">
+      <line x1="770" y1="48" x2="1152" y2="48"/>
+      <line x1="770" y1="104" x2="1152" y2="104"/>
+      <line x1="770" y1="160" x2="1152" y2="160"/>
+      <line x1="770" y1="216" x2="1152" y2="216"/>
+      <line x1="825" y1="30" x2="825" y2="246"/>
+      <line x1="910" y1="30" x2="910" y2="246"/>
+      <line x1="995" y1="30" x2="995" y2="246"/>
+      <line x1="1080" y1="30" x2="1080" y2="246"/>
+    </g>
+
+    <!-- Conceptual pose trajectory arcs -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M778 198 C 840 94, 905 110, 962 118 C 1020 126, 1082 70, 1146 96" stroke="#4F46E5" stroke-width="1.6" stroke-dasharray="5 6" stroke-opacity="0.58"/>
+      <path d="M784 156 C 858 206, 922 174, 962 162 C 1018 144, 1076 196, 1142 172" stroke="#0D9488" stroke-width="1.6" stroke-dasharray="5 6" stroke-opacity="0.58"/>
+    </g>
+
+    <!-- Computer-vision reticle frame -->
+    <g fill="none" stroke="#0D9488" stroke-width="2" stroke-opacity="0.52" stroke-linecap="round">
+      <path d="M902 52h-16v16"/>
+      <path d="M1066 52h16v16"/>
+      <path d="M902 224h-16v-16"/>
+      <path d="M1066 224h16v-16"/>
+    </g>
+
+    <!-- Stylized pose-landmark graph (matches app auth illustration) -->
+    <g stroke="url(#brandGrad)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <line x1="984" y1="74" x2="948" y2="108"/>
+      <line x1="984" y1="74" x2="1020" y2="108"/>
+      <line x1="948" y1="108" x2="1020" y2="108"/>
+      <line x1="948" y1="108" x2="922" y2="146"/>
+      <line x1="922" y1="146" x2="904" y2="180"/>
+      <line x1="1020" y1="108" x2="1048" y2="132"/>
+      <line x1="1048" y1="132" x2="1074" y2="96"/>
+      <line x1="948" y1="108" x2="962" y2="162"/>
+      <line x1="1020" y1="108" x2="1006" y2="162"/>
+      <line x1="962" y1="162" x2="1006" y2="162"/>
+      <line x1="962" y1="162" x2="950" y2="208"/>
+      <line x1="1006" y1="162" x2="1018" y2="208"/>
+    </g>
+    <!-- Static subtle focus rings -->
+    <circle cx="984" cy="70" r="17" fill="none" stroke="#8B5CF6" stroke-width="1.4" stroke-opacity="0.45"/>
+    <circle cx="1074" cy="96" r="15" fill="none" stroke="#0D9488" stroke-width="1.4" stroke-opacity="0.48"/>
+    <!-- Landmark nodes -->
+    <g stroke="#F8FAFC" stroke-width="2">
+      <circle cx="984" cy="70" r="7.5" fill="#4F46E5"/>
+      <circle cx="948" cy="108" r="5.5" fill="#4F46E5"/>
+      <circle cx="1020" cy="108" r="5.5" fill="#0D9488"/>
+      <circle cx="922" cy="146" r="5" fill="#8B5CF6"/>
+      <circle cx="904" cy="180" r="5.5" fill="#8B5CF6"/>
+      <circle cx="1048" cy="132" r="5" fill="#0D9488"/>
+      <circle cx="1074" cy="96" r="6" fill="#0D9488"/>
+      <circle cx="962" cy="162" r="5.2" fill="#4F46E5"/>
+      <circle cx="1006" cy="162" r="5.2" fill="#0D9488"/>
+      <circle cx="950" cy="208" r="4.6" fill="#64748B"/>
+      <circle cx="1018" cy="208" r="4.6" fill="#64748B"/>
+    </g>
+
+    <!-- Existing ASDInsight app emblem (left) -->
+    <g transform="translate(64, 62)">
+      <rect width="74" height="74" rx="17" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+      <path d="M15 24v-9h9M50 15h9v9M15 50v9h9M59 50v9h-9" stroke="url(#brandGrad)" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.78"/>
+      <path d="M37 21L24 34M37 21l13 13M24 34h26M24 34l-5 15M50 34l5-12M37 34v18M37 52l-9 9M37 52l9 9" stroke="url(#brandGrad)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="37" cy="21" r="5.2" fill="#F8FAFC"/>
+      <circle cx="24" cy="34" r="3.9" fill="#4F46E5" stroke="#F8FAFC" stroke-width="1.5"/>
+      <circle cx="50" cy="34" r="3.9" fill="#0D9488" stroke="#F8FAFC" stroke-width="1.5"/>
+      <circle cx="55" cy="22" r="3.4" fill="#8B5CF6" stroke="#F8FAFC" stroke-width="1.3"/>
+      <circle cx="37" cy="52" r="3.5" fill="#F8FAFC"/>
+    </g>
+
+    <!-- Brand badge pill -->
+    <g transform="translate(158, 62)">
+      <rect width="292" height="26" rx="13" fill="#0D9488" fill-opacity="0.18" stroke="#0D9488" stroke-opacity="0.58" stroke-width="1"/>
+      <text x="14" y="17.5" fill="#5EEAD4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="0.8">NON-DIAGNOSTIC RESEARCH PLATFORM</text>
+    </g>
+
+    <!-- Main Title -->
+    <text x="156" y="138" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="50" font-weight="700" letter-spacing="-0.9">ASDInsight</text>
+
+    <!-- Subtitle -->
+    <text x="64" y="182" fill="#E2E8F0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20.5" font-weight="500" letter-spacing="-0.2">AI-Powered Human Movement Analysis &amp; Motor Activity Recognition</text>
+
+    <!-- Concise description -->
+    <text x="64" y="216" fill="#94A3B8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.8" font-weight="400">Computer vision, temporal skeleton processing, participant-grouped ML, and offline research inference.</text>
+
+    <!-- Subtle footer line inside banner -->
+    <text x="64" y="248" fill="#64748B" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500" letter-spacing="0.6">MEDIAPIPE VIDEO ANALYSIS  ·  MMASD ROMP2D BENCHMARKS  ·  CALIBRATED UNCERTAINTY</text>
+  </g>
+
+  <!-- Crisp outer border for light/dark theme framing -->
+  <rect x="2" y="2" width="1196" height="276" rx="18" fill="none" stroke="#334155" stroke-width="1.5"/>
+</svg>
