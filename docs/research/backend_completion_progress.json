@@ -476,6 +476,27 @@
         "Raw ROMP2D JSON submission through the UI (Studio intentionally accepts opaque server tokens only; direct JSON API tested via Python TestClient across valid and 8 invalid/adversarial payloads)."
       ],
       "next_stage": "23_final_release_preparation"
+    },
+    "23": {
+      "status": "COMPLETE_AWAITING_APPROVAL",
+      "objective": "Final release, academic presentation, and portfolio completion documentation for proposed prototype tag v0.5.0-demo (pyproject.toml remains 0.4.0).",
+      "files_changed": [
+        "README.md",
+        "CHANGELOG.md",
+        "docs/release/release_notes_v0.5.0-demo.md",
+        "docs/presentation/ASDInsight_Project_Overview.md",
+        "docs/presentation/ASDInsight_Demonstration_Script.md",
+        "docs/research/backend_completion_progress.json"
+      ],
+      "proposed_release_tag": "v0.5.0-demo",
+      "proposed_release_title": "ASDInsight — AI/ML Motor Activity Research Platform",
+      "notes": [
+        "Dynamic GitHub Actions CI badge added to README.md; stale queued-CI note replaced with verified 3-run green streak (1c3d0ac, 467fa4b, da9dcfa).",
+        "python-pptx is not installed in .venv; ASDInsight_Academic_Presentation.pptx remains at Task 11 binary with a 16-slide update reference table in ASDInsight_Project_Overview.md.",
+        "No root LICENSE file exists yet and legacy artifacts/models/research_mmasd_activity_romp2d_110/research_model.joblib is tracked in Git; flagged honestly without inventing a license or modifying Git history.",
+        "No commit, push, tag, GitHub Release, or deployment executed automatically."
+      ],
+      "next_stage": "none_final_release_stage"
     }
   }
 }

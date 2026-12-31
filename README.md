@@ -6,6 +6,7 @@
 
 *A research platform for interpretable movement analysis, participant-aware machine learning, and reproducible activity recognition.*
 
+[![CI](https://github.com/PragyaNishi/ASDInsight/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PragyaNishi/ASDInsight/actions/workflows/ci.yml)
 ![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.162-009688?logo=fastapi&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0.10.21-0097A7)
@@ -381,8 +382,10 @@ Copy-Item .env.example .env
 ### 4. Launch the Application
 
 ```powershell
-python -m uvicorn asdinsight.web.app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn asdinsight.web.app:app --host 127.0.0.1 --port 8000
 ```
+
+*(With the virtual environment activated, `python -m uvicorn asdinsight.web.app:app --host 127.0.0.1 --port 8000` is equivalent.)*
 
 Open `http://127.0.0.1:8000` and sign in or use the available local demo mode.
 
@@ -425,13 +428,13 @@ This intentionally disabled diagnostic status is separate from research-model av
 
 <div align="center">
 
-| **209** | **0** |
-| :---: | :---: |
-| Passing Local Tests | Failed Local Tests |
+| **209** | **0** | **206 + 3 skipped** | **Green** |
+| :---: | :---: | :---: | :---: |
+| Local Tests Passed | Local Tests Failed | Fresh-Clone / CI Suite | Ubuntu CI (`main`) |
 
 </div>
 
-*Latest verified local development milestone: **Task 22C** (Ubuntu CI green on Task 22B).*
+*Latest verified checkpoint: **Task 22C** (`da9dcfa`), with `3` consecutive passing Ubuntu GitHub Actions runs (`1c3d0ac`, `467fa4b`, `da9dcfa`).*
 
 ```powershell
 # Run the test suite
@@ -450,7 +453,7 @@ The automated suite covers video input and feature-processing validation, authen
 
 Some genuine-inference tests require locally installed research assets and skip cleanly when those assets are absent on a fresh clone.
 
-> **Remote CI status:** The latest reported GitHub Actions runs (Tasks 17–21) were `queued` at the Task 21 checkpoint. Local passing tests do not establish a passing remote CI run.
+> **Remote CI status:** Ubuntu GitHub Actions (`ci.yml`, Python `3.10`) passed across three consecutive `main` commits: `1c3d0ac` (run `52949184558`), `467fa4b` (run `52954205353`), and `da9dcfa` (run `52977006703`). On a fresh clone without git-ignored local datasets/artifacts, `206` tests pass, `3` optional-artifact integration tests skip cleanly, and `0` fail.
 
 ---
 
@@ -524,7 +527,7 @@ The application is intended for local research demonstration rather than product
 ### Current Development
 
 - [x] Interactive frontend redesign, Inference Studio, and final integration review — **Task 22**
-- [ ] Final documentation, release, and deployment preparation — **Task 23**
+- [x] Final documentation, release, and deployment preparation — **Task 23** *(pending tag/release approval)*
 
 ### Future Research
 
