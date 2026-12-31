@@ -545,12 +545,12 @@ The application is intended for local research demonstration rather than product
 ## Author
 
 **Pragya Nishi**  
-B.Tech Computer Science & Engineering (Artificial Intelligence and Machine Learning)  
+B.Tech Computer Science and Engineering (AI/ML)  
 Manipal University Jaipur
 
-<div align="center">
+- GitHub: [https://github.com/PragyaNishi](https://github.com/PragyaNishi)
+- LinkedIn: [https://www.linkedin.com/in/pragya-nishi](https://www.linkedin.com/in/pragya-nishi)
 
-**ASDInsight**  
-*Computer Vision · Machine Learning · Responsible Research*
+---
 
-</div>
+*Built as a research-oriented AI/ML and computer vision portfolio project, emphasizing reproducible experimentation, responsible data handling and interpretable motor activity analysis. Intended for academic research only — not for clinical diagnosis or screening.*
