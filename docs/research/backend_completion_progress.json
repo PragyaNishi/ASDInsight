@@ -415,7 +415,37 @@
         "protected_checksums": "v1 OK, stage14D OK, task4 45/45 OK, task17 4/4 OK, task18 2/2 OK, task19 1/1 OK, registry 5/5 ready verified",
         "browser_viewports_no_scroll": "1920x1080, 1440x900, 1366x768, 1280x720, 1024x768 (natural scroll on 390x844)"
       },
-      "next_stage": "22B_pending_manual_visual_review"
+      "next_stage": "22B_complete_research_experience"
+    },
+    "22B": {
+      "status": "COMPLETE_AWAITING_REVIEW",
+      "objective": "Complete interactive AI research experience integrating real offline research-model inference (SVM decision margins, calibrated RF probabilities, uncertainty abstention), interactive Model Evaluation (5-metric selector, raw/normalized confusion matrix, 5-partition candidate table, genuine SVG reliability diagram), 6-source Dataset Explorer with filters, and refined Video Analysis compatibility messaging.",
+      "files_changed": [
+        "src/asdinsight/web/static/index.html",
+        "src/asdinsight/web/static/styles.css",
+        "src/asdinsight/web/static/app.js",
+        "tests/test_task22b_frontend.py",
+        "docs/research/backend_completion_progress.json"
+      ],
+      "screenshots": [
+        "docs/presentation/screenshots/task22b/01_inference_studio_1440.png",
+        "docs/presentation/screenshots/task22b/02_svm_prediction_1440.png",
+        "docs/presentation/screenshots/task22b/03_rf_calibrated_prediction_1440.png",
+        "docs/presentation/screenshots/task22b/04_rf_abstention_1440.png",
+        "docs/presentation/screenshots/task22b/05_model_eval_metric_tabs_1440.png",
+        "docs/presentation/screenshots/task22b/06_calibration_reliability_1440.png",
+        "docs/presentation/screenshots/task22b/07_dataset_explorer_1440.png",
+        "docs/presentation/screenshots/task22b/08_video_analysis_1440.png",
+        "docs/presentation/screenshots/task22b/09_studio_mobile_390.png",
+        "docs/presentation/screenshots/task22b/10_model_eval_tablet_768.png"
+      ],
+      "genuine_browser_inference_verified": {
+        "models_loaded": "7 registered (4 selectable ready, 3 disabled: legacy v1 separate tab, common-102 benchmark only, uploaded video classifier unavailable)",
+        "svm_prediction": "Optimized RBF-SVM on opaque Arm Swing sample -> Arm Swing (raw uncalibrated decision margin 10.312, gap 1.025, zero % symbols)",
+        "rf_calibrated_prediction": "Calibrated Random Forest (T=0.6387) on opaque Arm Swing sample -> Arm Swing (99.88% calibrated probability)",
+        "rf_abstention": "Calibrated Random Forest on Sing & Clap sample at 95% threshold -> Abstained (top candidate 78.11%, not confirmed)"
+      },
+      "next_stage": "22C_final_polish_and_release_readiness"
     }
   }
 }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ASDInsight — AI-Powered Motor Activity Research</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234F46E5'/%3E%3Cstop offset='100%25' stop-color='%230D9488'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%230F172A'/%3E%3Cpath d='M13 21v-8h8M43 13h8v8M13 43v8h8M51 43v8h-8' stroke='url(%23g)' stroke-width='2.4' stroke-linecap='round' fill='none' opacity='0.65'/%3E%3Cpath d='M32 18L21 29M32 18l11 11M21 29h22M21 29l-4 13M43 29l4-10M32 29v16M32 45l-8 8M32 45l8 8' stroke='url(%23g)' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='32' cy='18' r='4.8' fill='%23F8FAFC'/%3E%3Ccircle cx='21' cy='29' r='3.4' fill='%234F46E5' stroke='%23F8FAFC' stroke-width='1.5'/%3E%3Ccircle cx='43' cy='29' r='3.4' fill='%230D9488' stroke='%23F8FAFC' stroke-width='1.5'/%3E%3Ccircle cx='47' cy='19' r='3' fill='%238B5CF6' stroke='%23F8FAFC' stroke-width='1.3'/%3E%3Ccircle cx='32' cy='45' r='3.2' fill='%23F8FAFC'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=22a2" />
+  <link rel="stylesheet" href="/static/styles.css?v=22b" />
 </head>
 <body>
   <!-- ======================================================================= -->
@@ -578,9 +578,21 @@
               <div>
                 <span class="eyebrow">Video Pipeline</span>
                 <h3>Upload Video &amp; Quality Assessment</h3>
-                <p class="muted small">Upload an MP4, MOV, AVI, or WEBM clip (max 150 MB, 10–180s recommended). Uploaded videos are deleted right after processing.</p>
+                <p class="muted small">Upload a short clip to check recording quality, measure movement cues, and export structured reports. Videos are deleted right after processing.</p>
+                <div class="format-strip" aria-label="Supported video formats and limits">
+                  <span class="format-chip">MP4 · MOV · AVI · WEBM</span>
+                  <span class="format-chip">Max 150 MB</span>
+                  <span class="format-chip">10–180s recommended</span>
+                </div>
               </div>
             </div>
+            <p class="scope-notice-line" role="note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/>
+              </svg>
+              <span>Movement measurements are available. Activity classification requires compatible research skeleton data.</span>
+            </p>
+            <div class="mt-14"></div>
 
             <form id="videoUploadForm">
               <label class="dropzone" for="videoFileInput" id="videoDropzone">
@@ -857,241 +869,350 @@
           </article>
         </section>
 
-        <!-- PAGE 5: RESEARCH & DATASETS -->
+        <!-- PAGE 5: DATASET EXPLORER (6 SOURCES) -->
         <section id="researchView" class="page-view" hidden>
           <article class="card">
-            <span class="eyebrow">Academic &amp; Data Foundations</span>
-            <h3>Research Datasets &amp; Honest Integration Scope</h3>
-            <p class="muted">
-              Status below is read dynamically from <code>data/raw/</code> and the codebase dataset registry. ASDInsight keeps
-              dataset-specific cohorts and labels strictly separated and avoids claiming general-population clinical diagnostic accuracy
-              without matched typically developing controls.
+            <span class="eyebrow">Data Sources</span>
+            <h3>Dataset Explorer</h3>
+            <p class="muted small">
+              Inspect all six human movement and behavioral research datasets investigated for ASDInsight. Only the MMASD ROMP2D subset is used to train the offline activity-recognition models reported in this application.
             </p>
-            <div class="workflow-ribbon mt-8">
-              <div class="wf-step"><strong>Video Input</strong></div><div class="wf-arrow">&rarr;</div>
-              <div class="wf-step"><strong>Frame Extraction</strong></div><div class="wf-arrow">&rarr;</div>
-              <div class="wf-step"><strong>Landmark Detection</strong></div><div class="wf-arrow">&rarr;</div>
-              <div class="wf-step"><strong>Feature Engineering</strong></div><div class="wf-arrow">&rarr;</div>
-              <div class="wf-step"><strong>ML Analysis</strong></div><div class="wf-arrow">&rarr;</div>
-              <div class="wf-step"><strong>Explainable Results</strong></div>
+            <div class="ds-filter-row" id="dsFilterPills" role="tablist" aria-label="Filter datasets">
+              <button type="button" class="eval-tab-btn active" role="tab" aria-selected="true" data-ds-filter="all">All Sources (6)</button>
+              <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-ds-filter="local">Available Locally</button>
+              <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-ds-filter="training">Used in Training</button>
+              <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-ds-filter="candidate">Unavailable / Candidate</button>
             </div>
           </article>
 
           <div id="datasetsCardsGrid" class="datasets-grid">
-            <div class="card"><p class="muted">Loading live dataset inventory...</p></div>
+            <div class="card"><p class="muted">Loading dataset inventory...</p></div>
           </div>
         </section>
 
-        <!-- PAGE 5B: RESEARCH INFERENCE DEMONSTRATION -->
+        <!-- PAGE 5B: OFFLINE RESEARCH INFERENCE STUDIO -->
         <section id="researchDemoView" class="page-view" hidden>
-          <article class="card research-demo-hero" id="researchActivitySection">
+          <article class="card research-demo-hero" id="studioHeroCard">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Offline Research Demo</span>
-                <h3>MMASD 11-Class Motor Activity Recognition</h3>
-                <p class="muted">
-                  Classify 11 structured motor activities from compatible MMASD skeleton features using the original v1 baseline model.
-                </p>
+                <span class="eyebrow">Offline Inference Studio</span>
+                <h3>Motor Activity Inference</h3>
+                <p class="muted">Run verified offline activity-recognition models on compatible MMASD skeleton samples.</p>
               </div>
               <div class="research-pill-group">
-                <span class="status-pill pill-outline" id="raAsdStatusPill">Research only</span>
-                <span class="status-pill pill-outline" id="raModelStatusPill">Checking status...</span>
+                <span class="status-pill pill-outline" id="studioScopePill">Research only</span>
+                <span class="status-pill pill-outline" id="studioRegistryPill">Loading models...</span>
               </div>
             </div>
-
             <p class="scope-notice-line" role="note">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/>
               </svg>
               <span>For motor activity research only. Not intended for diagnosis.</span>
             </p>
-
-            <details class="inline-tech-details mt-8">
-              <summary>Technical details</summary>
-              <p id="raStatusMessage">Checking approved offline model status...</p>
-              <p id="raDisclaimerText" class="mt-8">This legacy v1 baseline classifies 11 motor activities from a 110-clip MMASD subset (31 participants). It is separate from the optimized full-cohort models in Model Evaluation.</p>
-            </details>
           </article>
 
-          <!-- Legacy Baseline Snapshot -->
+          <!-- Step 1: Interactive Model Selector -->
           <article class="card">
             <div class="section-head">
               <div>
-                <span class="eyebrow">Legacy v1 Baseline</span>
-                <h3>Baseline Summary &amp; Generalization</h3>
-                <p class="muted small">Metrics from the original 110-clip Random Forest baseline (not the current optimized classifier).</p>
+                <span class="eyebrow">Step 1 · Model</span>
+                <h3>Select an Offline Research Model</h3>
+                <p class="muted small">Choose a ready model below. Benchmark-only and live video classifiers cannot be selected for offline inference.</p>
               </div>
-              <span class="status-pill pill-outline" id="raSplitBadge">5-Fold Grouped CV</span>
+              <button type="button" id="studioRefreshBtn" class="btn-secondary btn-sm">Refresh Registry</button>
+            </div>
+            <div id="studioRegistryFeedback" class="feedback-banner" hidden></div>
+            <div id="studioModelsGrid" class="studio-models-grid" role="radiogroup" aria-label="Offline research models">
+              <p class="muted small">Loading available models...</p>
+            </div>
+          </article>
+
+          <!-- Step 2: Sample Selection & Execution -->
+          <article class="card" id="studioSampleSection">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Step 2 · Input Sample</span>
+                <h3>Select Compatible Skeleton Sample</h3>
+                <p class="muted small">Authorized local samples use opaque server tokens — no participant IDs, session IDs, or file paths are exposed.</p>
+              </div>
+              <span class="status-pill pill-outline" id="studioSamplesCountPill">—</span>
             </div>
 
-            <div class="legacy-gap-card" id="raOverfitCallout" hidden>
-              <div class="legacy-gap-head">
-                <strong>Legacy v1 baseline — limited generalization on 110 clips</strong>
-                <span class="status-pill pill-warn">Original v1 · 31 participants</span>
-              </div>
-              <div class="legacy-gap-bars">
-                <div class="legacy-gap-row">
-                  <span>Training Macro-F1</span>
-                  <div class="legacy-gap-track"><div class="legacy-gap-fill is-train" style="width:99.56%"></div></div>
-                  <span class="legacy-gap-val">99.56%</span>
-                </div>
-                <div class="legacy-gap-row">
-                  <span>Out-of-fold Macro-F1</span>
-                  <div class="legacy-gap-track"><div class="legacy-gap-fill is-oof" style="width:51.22%"></div></div>
-                  <span class="legacy-gap-val">51.22%</span>
-                </div>
-                <div class="legacy-gap-row">
-                  <span>Generalization gap</span>
-                  <div class="legacy-gap-track"><div class="legacy-gap-fill is-gap" style="width:48.34%"></div></div>
-                  <span class="legacy-gap-val">48.34 pp</span>
-                </div>
-              </div>
-              <p class="legacy-gap-note">This gap reflects the historical 110-clip v1 baseline only. See Model Evaluation for full-cohort benchmark models (up to 79.69% Macro-F1).</p>
+            <div class="compat-note-box mb-12" role="note" style="margin-bottom:14px;">
+              <p>Movement measurements are available. Activity classification requires compatible research skeleton data.</p>
               <details class="inline-tech-details">
-                <summary>Evaluation details</summary>
-                <p id="raOverfitText"></p>
+                <summary>Technical details</summary>
+                <p>Offline models expect MMASD ROMP2D (SMPL-24) 15-joint skeleton sequences preprocessed identically to training. Uploaded videos use MediaPipe Pose 33 and are blocked server-side (HTTP 422) from ROMP2D classification.</p>
               </details>
             </div>
 
-            <div id="raMetadataGrid" class="qa-metrics-grid mt-14" hidden></div>
+            <div id="studioSamplesEmptyState" class="empty-state-box" hidden>
+              <strong>No offline research samples available.</strong>
+              <p class="muted small" id="studioSamplesEmptyMsg">Local skeleton dataset files are not present in this environment.</p>
+            </div>
 
-            <div class="two-col-grid mt-14">
-              <div>
-                <h4>Supported 11 Activity Classes</h4>
-                <div id="raClassesWrap" class="class-chip-grid mt-8"></div>
+            <div id="studioSampleControlsWrap">
+              <div class="studio-controls-grid">
+                <div class="field-group">
+                  <label for="studioClassFilter">Filter by Activity Category</label>
+                  <select id="studioClassFilter">
+                    <option value="all">All 11 activity classes</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="studioSampleSelect">Research Sample Token</label>
+                  <select id="studioSampleSelect">
+                    <option value="">— Loading samples —</option>
+                  </select>
+                </div>
               </div>
+
+              <div id="studioSampleMetaBox" class="studio-sample-meta" hidden></div>
+
+              <div id="studioAbstainWrap" class="abstain-slider-box" hidden>
+                <div class="abstain-slider-head">
+                  <label for="studioAbstainSlider">Uncertainty Abstention Threshold</label>
+                  <span id="studioAbstainValue">55%</span>
+                </div>
+                <input id="studioAbstainSlider" type="range" min="0.30" max="0.95" step="0.05" value="0.55" />
+                <p class="muted small" style="margin:4px 0 0;">If the top calibrated probability falls below this threshold, the prediction is marked uncertain (abstained) instead of confirmed.</p>
+              </div>
+            </div>
+
+            <div id="studioPredictFeedback" class="feedback-banner mt-14" hidden></div>
+
+            <div class="actions-bar mt-14">
+              <button type="button" id="studioRunBtn" class="btn-primary" disabled>Run Inference</button>
+              <span id="studioRunStatus" class="muted small" hidden>Running backend model...</span>
+            </div>
+          </article>
+
+          <!-- Step 3: Polished Prediction Result Panel -->
+          <article class="card" id="studioResultCard" hidden>
+            <div class="section-head">
               <div>
+                <span class="eyebrow">Step 3 · Output</span>
+                <h3 id="studioResultHeading">Prediction Result</h3>
+                <p class="muted small" id="studioResultSubline">—</p>
+              </div>
+              <span class="status-pill" id="studioResultBadge">—</span>
+            </div>
+
+            <div class="studio-demo-note" role="note">
+              <span>Demonstration prediction on a sample from the offline research dataset — not independent held-out evaluation.</span>
+            </div>
+
+            <div id="studioAbstainBanner" class="studio-abstain-banner" role="alert" hidden>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2L1 21h22L12 2zm0 6l7.53 13H4.47L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z"/>
+              </svg>
+              <div>
+                <strong>Abstained — Uncertain Prediction</strong>
+                <p id="studioAbstainText">Top candidate probability fell below the abstention threshold. Do not treat this candidate as a confirmed activity prediction.</p>
+              </div>
+            </div>
+
+            <div id="studioResultMetaGrid" class="qa-metrics-grid"></div>
+
+            <div class="mt-14">
+              <h4 id="studioScoresHeading">All 11 Activity Scores</h4>
+              <p class="muted small" id="studioScoresNote"></p>
+              <div id="studioScoreBarsWrap" class="studio-score-bars"></div>
+            </div>
+
+            <details class="inline-tech-details mt-14">
+              <summary>Provenance &amp; limitations</summary>
+              <div id="studioProvenanceGrid" class="qa-metrics-grid mt-8"></div>
+              <ul id="studioResultLimitations" class="clean-list small mt-8"></ul>
+            </details>
+          </article>
+
+          <!-- Collapsible Legacy v1 27-Feature Workflow (Preserved Intact) -->
+          <details class="card secondary-details" id="raLegacyDetails">
+            <summary>Legacy v1 Model Demo (27-Feature Baseline, 110 Clips)</summary>
+            <div class="mt-14" id="researchActivitySection">
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Legacy v1 Baseline</span>
+                  <h3>MMASD 11-Class Motor Activity Recognition (v1)</h3>
+                  <p class="muted small">
+                    Historical 110-clip Random Forest baseline kept separate from the optimized models above.
+                  </p>
+                </div>
+                <div class="research-pill-group">
+                  <span class="status-pill pill-outline" id="raAsdStatusPill">Research only</span>
+                  <span class="status-pill pill-outline" id="raModelStatusPill">Checking status...</span>
+                </div>
+              </div>
+
+              <details class="inline-tech-details mt-8">
+                <summary>Technical details</summary>
+                <p id="raStatusMessage">Checking approved offline model status...</p>
+                <p id="raDisclaimerText" class="mt-8">This legacy v1 baseline classifies 11 motor activities from a 110-clip MMASD subset (31 participants). It is separate from the optimized full-cohort models in Model Evaluation.</p>
+              </details>
+
+              <div class="legacy-gap-card mt-14" id="raOverfitCallout" hidden>
+                <div class="legacy-gap-head">
+                  <strong>Legacy v1 baseline — limited generalization on 110 clips</strong>
+                  <span class="status-pill pill-warn" id="raSplitBadge">5-Fold Grouped CV</span>
+                </div>
+                <div class="legacy-gap-bars">
+                  <div class="legacy-gap-row">
+                    <span>Training Macro-F1</span>
+                    <div class="legacy-gap-track"><div class="legacy-gap-fill is-train" style="width:99.56%"></div></div>
+                    <span class="legacy-gap-val">99.56%</span>
+                  </div>
+                  <div class="legacy-gap-row">
+                    <span>Out-of-fold Macro-F1</span>
+                    <div class="legacy-gap-track"><div class="legacy-gap-fill is-oof" style="width:51.22%"></div></div>
+                    <span class="legacy-gap-val">51.22%</span>
+                  </div>
+                  <div class="legacy-gap-row">
+                    <span>Generalization gap</span>
+                    <div class="legacy-gap-track"><div class="legacy-gap-fill is-gap" style="width:48.34%"></div></div>
+                    <span class="legacy-gap-val">48.34 pp</span>
+                  </div>
+                </div>
+                <p class="legacy-gap-note">This gap reflects the historical 110-clip v1 baseline only. See the studio above for full-cohort models.</p>
                 <details class="inline-tech-details">
-                  <summary>Baseline limitations &amp; caveats</summary>
-                  <ul id="raLimitationsList" class="clean-list small mt-8"></ul>
+                  <summary>Evaluation details</summary>
+                  <p id="raOverfitText"></p>
+                </details>
+              </div>
+
+              <div id="raMetadataGrid" class="qa-metrics-grid mt-14" hidden></div>
+
+              <div class="two-col-grid mt-14">
+                <div>
+                  <h4>Supported 11 Activity Classes</h4>
+                  <div id="raClassesWrap" class="class-chip-grid mt-8"></div>
+                </div>
+                <div>
+                  <details class="inline-tech-details">
+                    <summary>Baseline limitations &amp; caveats</summary>
+                    <ul id="raLimitationsList" class="clean-list small mt-8"></ul>
+                  </details>
+                </div>
+              </div>
+
+              <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+
+              <div class="section-head">
+                <div>
+                  <h4>Run Legacy v1 Prediction</h4>
+                  <p class="muted small">Choose a saved skeleton analysis or paste a 27-feature JSON payload.</p>
+                </div>
+                <button type="button" id="raRefreshAnalysesBtn" class="btn-secondary btn-sm">Refresh Analyses</button>
+              </div>
+
+              <div class="segmented-tabs" role="tablist" aria-label="Prediction input mode">
+                <button type="button" id="raTabSaved" class="seg-btn active" role="tab" aria-selected="true">Select Saved Analysis</button>
+                <button type="button" id="raTabJson" class="seg-btn" role="tab" aria-selected="false">Paste Feature JSON</button>
+              </div>
+
+              <form id="researchActivityForm" class="mt-14">
+                <div id="raSavedModePanel">
+                  <div class="field-group">
+                    <label for="raReportSelect">Your Saved Account Analyses</label>
+                    <select id="raReportSelect">
+                      <option value="">— Loading your analyses —</option>
+                    </select>
+                  </div>
+
+                  <div id="raAnalysesEmptyState" class="empty-state-box mt-8" hidden>
+                    <strong>No saved analyses found for this account.</strong>
+                    <p class="muted small">Run a Video Analysis first, or switch to the <em>Paste Feature JSON</em> tab.</p>
+                    <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Go to Video Analysis &rarr;</button>
+                  </div>
+
+                  <div class="compat-note-box mt-8" id="raCompatNoticeBox" role="note">
+                    <p>Video movement measurements are supported. Activity classification currently requires compatible research skeleton data.</p>
+                    <details class="inline-tech-details">
+                      <summary>Technical details</summary>
+                      <p>
+                        Matching feature names do not make live MediaPipe video uploads compatible with ROMP 2D models.
+                        Training used MMASD ROMP 2D (SMPL-24 joints, <code>shoulder_width</code> normalization, assumed <code>30 FPS</code>, zero face/iris/audio cues),
+                        while uploaded videos use MediaPipe Pose 33 (<code>auto</code> torso-length normalization, <code>15 FPS</code> subsampling, active face/iris).
+                        Server-side checks block live <code>video_upload</code> analyses (HTTP 422) until a MediaPipe-native model is trained and validated.
+                      </p>
+                    </details>
+                  </div>
+
+                  <div id="raSelectedAnalysisPanel" class="qa-result-box mt-14" hidden>
+                    <div class="qa-box-head">
+                      <h4 id="raSelectedTitle">Selected Analysis Feature Check</h4>
+                      <span id="raSelectedEligibilityPill" class="status-pill">—</span>
+                    </div>
+                    <p id="raSelectedReason" class="small"></p>
+                    <div id="raSelectedCompatWarning" class="overfit-callout mt-8" hidden></div>
+                    <div class="truth-note-strip mt-8">
+                      <strong>Prediction vs. Ground Truth:</strong> Account analyses do not carry verified MMASD activity labels, so any output is an estimated prediction.
+                    </div>
+                    <details class="secondary-details mt-8" id="raFeatureInspectorDetails">
+                      <summary>Inspect 27 expected features</summary>
+                      <div class="table-wrap mt-8">
+                        <table class="data-table compact-table">
+                          <thead>
+                            <tr>
+                              <th>Feature Name</th>
+                              <th>Status</th>
+                              <th>Value</th>
+                            </tr>
+                          </thead>
+                          <tbody id="raFeatureInspectorBody"></tbody>
+                        </table>
+                      </div>
+                    </details>
+                  </div>
+                </div>
+
+                <div id="raJsonModePanel" hidden>
+                  <div class="field-group">
+                    <label for="raFeaturesInput">27-Feature JSON Payload</label>
+                    <div class="actions-bar mt-8">
+                      <button type="button" id="raLoadTemplateBtn" class="btn-secondary btn-sm" disabled>Load Null Feature Template</button>
+                    </div>
+                    <textarea id="raFeaturesInput" class="mt-8" rows="7" placeholder='{"motor_repetitive__wrist_movement_energy": null, ...}'></textarea>
+                    <span class="field-hint">Template uses <code>null</code> placeholders only — supply measured features from a compatible extraction pipeline.</span>
+                  </div>
+                </div>
+
+                <div id="researchActivityFeedback" class="feedback-banner mt-14" hidden></div>
+
+                <div class="actions-bar">
+                  <button type="submit" id="raPredictBtn" class="btn-primary" disabled>Run Legacy v1 Prediction</button>
+                  <span id="raLoadingNote" class="muted small" hidden>Running prediction...</span>
+                </div>
+              </form>
+
+              <div class="mt-14" id="researchActivityResultBox" hidden>
+                <div class="section-head">
+                  <div>
+                    <span class="eyebrow">Prediction Output</span>
+                    <h4 id="raPredictedHeading">Predicted Activity Class</h4>
+                    <p class="muted small">Estimated motor activity from the legacy v1 Random Forest baseline.</p>
+                  </div>
+                  <span class="status-pill pill-outline">Research only</span>
+                </div>
+                <div class="truth-note-strip">
+                  <strong>Prediction vs. Ground Truth:</strong> Estimated activity class for an unlabeled input. No ground-truth label is attached for comparison.
+                </div>
+                <div id="raImputationWarningBox" class="compat-note-box mt-14" role="note" hidden>
+                  <p><strong>Median imputation applied:</strong> <span id="raImputationWarningText"></span></p>
+                </div>
+                <div id="raPredictionMetaGrid" class="qa-metrics-grid mt-14"></div>
+                <p id="raInputQualityBox" class="small muted mt-8"></p>
+                <h4 class="mt-14">All 11 Activity Class Probabilities (Uncalibrated)</h4>
+                <p class="muted small">Raw <code>predict_proba()</code> values — <strong>NOT</strong> calibrated confidence scores.</p>
+                <div id="raProbabilitiesWrap" class="mt-8"></div>
+                <details class="inline-tech-details mt-14">
+                  <summary>Warnings &amp; caveats</summary>
+                  <ul id="raPredictionWarnings" class="clean-list small mt-8"></ul>
                 </details>
               </div>
             </div>
-          </article>
-
-          <!-- Interactive Prediction Workflow -->
-          <article class="card">
-            <div class="section-head">
-              <div>
-                <span class="eyebrow">Interactive Demo</span>
-                <h3>Run Activity Prediction</h3>
-                <p class="muted small">Choose a saved skeleton analysis or paste a 27-feature JSON payload.</p>
-              </div>
-              <button type="button" id="raRefreshAnalysesBtn" class="btn-secondary btn-sm">Refresh Analyses</button>
-            </div>
-
-            <div class="segmented-tabs" role="tablist" aria-label="Prediction input mode">
-              <button type="button" id="raTabSaved" class="seg-btn active" role="tab" aria-selected="true">Select Saved Analysis</button>
-              <button type="button" id="raTabJson" class="seg-btn" role="tab" aria-selected="false">Paste Feature JSON</button>
-            </div>
-
-            <form id="researchActivityForm" class="mt-14">
-              <div id="raSavedModePanel">
-                <div class="field-group">
-                  <label for="raReportSelect">Your Saved Account Analyses</label>
-                  <select id="raReportSelect">
-                    <option value="">— Loading your analyses —</option>
-                  </select>
-                </div>
-
-                <div id="raAnalysesEmptyState" class="empty-state-box mt-8" hidden>
-                  <strong>No saved analyses found for this account.</strong>
-                  <p class="muted small">Run a Video Analysis first, or switch to the <em>Paste Feature JSON</em> tab.</p>
-                  <button type="button" class="btn-secondary btn-sm" data-goto="videoAnalysisView">Go to Video Analysis &rarr;</button>
-                </div>
-
-                <div class="compat-note-box mt-8" id="raCompatNoticeBox" role="note">
-                  <p>Video movement measurements are supported. Activity classification currently requires compatible research skeleton data.</p>
-                  <details class="inline-tech-details">
-                    <summary>Technical details</summary>
-                    <p>
-                      Matching feature names do not make live MediaPipe video uploads compatible with ROMP 2D models.
-                      Training used MMASD ROMP 2D (SMPL-24 joints, <code>shoulder_width</code> normalization, assumed <code>30 FPS</code>, zero face/iris/audio cues),
-                      while uploaded videos use MediaPipe Pose 33 (<code>auto</code> torso-length normalization, <code>15 FPS</code> subsampling, active face/iris).
-                      Server-side checks block live <code>video_upload</code> analyses (HTTP 422) until a MediaPipe-native model is trained and validated.
-                    </p>
-                  </details>
-                </div>
-
-                <div id="raSelectedAnalysisPanel" class="qa-result-box mt-14" hidden>
-                  <div class="qa-box-head">
-                    <h4 id="raSelectedTitle">Selected Analysis Feature Check</h4>
-                    <span id="raSelectedEligibilityPill" class="status-pill">—</span>
-                  </div>
-                  <p id="raSelectedReason" class="small"></p>
-                  <div id="raSelectedCompatWarning" class="overfit-callout mt-8" hidden></div>
-                  <div class="truth-note-strip mt-8">
-                    <strong>Prediction vs. Ground Truth:</strong> Account analyses do not carry verified MMASD activity labels, so any output is an estimated prediction.
-                  </div>
-                  <details class="secondary-details mt-8" id="raFeatureInspectorDetails">
-                    <summary>Inspect 27 expected features</summary>
-                    <div class="table-wrap mt-8">
-                      <table class="data-table compact-table">
-                        <thead>
-                          <tr>
-                            <th>Feature Name</th>
-                            <th>Status</th>
-                            <th>Value</th>
-                          </tr>
-                        </thead>
-                        <tbody id="raFeatureInspectorBody"></tbody>
-                      </table>
-                    </div>
-                  </details>
-                </div>
-              </div>
-
-              <div id="raJsonModePanel" hidden>
-                <div class="field-group">
-                  <label for="raFeaturesInput">27-Feature JSON Payload</label>
-                  <div class="actions-bar mt-8">
-                    <button type="button" id="raLoadTemplateBtn" class="btn-secondary btn-sm" disabled>Load Null Feature Template</button>
-                  </div>
-                  <textarea id="raFeaturesInput" class="mt-8" rows="7" placeholder='{"motor_repetitive__wrist_movement_energy": null, ...}'></textarea>
-                  <span class="field-hint">Template uses <code>null</code> placeholders only — supply measured features from a compatible extraction pipeline.</span>
-                </div>
-              </div>
-
-              <div id="researchActivityFeedback" class="feedback-banner mt-14" hidden></div>
-
-              <div class="actions-bar">
-                <button type="submit" id="raPredictBtn" class="btn-primary" disabled>Run Activity Prediction</button>
-                <span id="raLoadingNote" class="muted small" hidden>Running prediction...</span>
-              </div>
-            </form>
-          </article>
-
-          <!-- Results Visualization Card -->
-          <article class="card" id="researchActivityResultBox" hidden>
-            <div class="section-head">
-              <div>
-                <span class="eyebrow">Prediction Output</span>
-                <h3 id="raPredictedHeading">Predicted Activity Class</h3>
-                <p class="muted small">Estimated motor activity from the legacy v1 Random Forest baseline.</p>
-              </div>
-              <span class="status-pill pill-outline">Research only</span>
-            </div>
-
-            <div class="truth-note-strip">
-              <strong>Prediction vs. Ground Truth:</strong> Estimated activity class for an unlabeled input. No ground-truth label is attached for comparison.
-            </div>
-
-            <div id="raImputationWarningBox" class="compat-note-box mt-14" role="note" hidden>
-              <p><strong>Median imputation applied:</strong> <span id="raImputationWarningText"></span></p>
-            </div>
-
-            <div id="raPredictionMetaGrid" class="qa-metrics-grid mt-14"></div>
-            <p id="raInputQualityBox" class="small muted mt-8"></p>
-
-            <h4 class="mt-14">All 11 Activity Class Probabilities (Uncalibrated)</h4>
-            <p class="muted small">Raw <code>predict_proba()</code> values — <strong>NOT</strong> calibrated confidence scores.</p>
-            <div id="raProbabilitiesWrap" class="mt-8"></div>
-
-            <details class="inline-tech-details mt-14">
-              <summary>Warnings &amp; caveats</summary>
-              <ul id="raPredictionWarnings" class="clean-list small mt-8"></ul>
-            </details>
-          </article>
+          </details>
         </section>
 
         <!-- PAGE 5C: LEGACY V1 EVALUATION -->
@@ -1311,12 +1432,17 @@
               <div id="teLeadersGrid" class="qa-metrics-grid mt-8"></div>
 
               <div class="mt-14">
-                <h4>Performance Comparison (Macro-F1, Balanced Accuracy, Accuracy)</h4>
-                <div class="eval-legend">
-                  <span><i class="legend-swatch te-sw-f1"></i> Macro-F1</span>
-                  <span><i class="legend-swatch te-sw-bal"></i> Balanced Accuracy</span>
-                  <span><i class="legend-swatch te-sw-acc"></i> Accuracy</span>
+                <div class="metric-tabs-row">
+                  <h4 style="margin:0;">Interactive Model Comparison</h4>
+                  <div id="teMetricTabs" class="eval-model-tabs" role="tablist" aria-label="Select comparison metric">
+                    <button type="button" class="eval-tab-btn active" role="tab" aria-selected="true" data-te-metric="macro_f1">Macro-F1</button>
+                    <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-te-metric="balanced_accuracy">Balanced Acc</button>
+                    <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-te-metric="accuracy">Accuracy</button>
+                    <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-te-metric="weighted_f1">Weighted F1</button>
+                    <button type="button" class="eval-tab-btn" role="tab" aria-selected="false" data-te-metric="train_to_oof_macro_f1_gap">Generalization Gap</button>
+                  </div>
                 </div>
+                <p id="teMetricDesc" class="muted small" style="margin:0 0 8px;">Sorted highest-first by Macro-F1 across all 11 activity classes (3-fold grouped CV).</p>
                 <div id="teComparisonChart" class="mt-8"></div>
               </div>
 
@@ -1362,7 +1488,13 @@
               </div>
               <p id="teSelectedModelMeta" class="muted small mt-8"></p>
 
-              <h4 class="mt-14">Confusion Matrix (Rows = Actual · Columns = Predicted)</h4>
+              <div class="metric-tabs-row mt-14">
+                <h4 style="margin:0;">Confusion Matrix (Rows = Actual · Columns = Predicted)</h4>
+                <div class="cm-toggle-group" id="teCmModeToggle" role="group" aria-label="Confusion matrix display mode">
+                  <button type="button" class="cm-toggle-btn active" data-cm-mode="raw" aria-pressed="true">Raw Counts</button>
+                  <button type="button" class="cm-toggle-btn" data-cm-mode="norm" aria-pressed="false">Row Normalized (%)</button>
+                </div>
+              </div>
               <div id="teCmWrap" class="table-wrap mt-8"></div>
 
               <h4 class="mt-14">Anonymized Participant-Level Accuracy (N=32)</h4>
@@ -1371,6 +1503,40 @@
               <p class="muted small mt-8">
                 Keeping all clips from a participant in the same fold prevents identity leakage and reveals how accuracy varies across unseen individuals.
               </p>
+            </article>
+
+            <!-- Multi-Partition Validation & Calibration -->
+            <article class="card" id="teFinalValSection">
+              <div class="section-head">
+                <div>
+                  <span class="eyebrow">Repeated Validation · 5 Distinct Partitions</span>
+                  <h3>Optimization &amp; Calibration Results</h3>
+                  <p class="muted small">Separate 5-partition participant-grouped protocol (distinct from the single 3-fold benchmark above). Do not directly mix protocols.</p>
+                </div>
+                <span class="status-pill pill-outline" id="teFvStatusPill">Loading...</span>
+              </div>
+              <div id="teFvUnavailableBox" class="empty-state-box" hidden>
+                <p class="muted small" id="teFvUnavailableMsg">Multi-partition validation summary is unavailable in this environment.</p>
+              </div>
+              <div id="teFvContent" hidden>
+                <div id="teFvTableWrap" class="table-wrap"></div>
+                <div class="reliability-wrap mt-14">
+                  <div class="reliability-svg-box">
+                    <h4 style="margin:0 0 6px;">Random Forest Reliability Diagram (Pooled 5 Partitions)</h4>
+                    <svg id="teReliabilitySvg" class="reliability-svg" viewBox="0 0 360 240" role="img" aria-label="Reliability diagram comparing raw and temperature-scaled Random Forest calibration"></svg>
+                    <div class="reliability-legend">
+                      <span><i class="rel-swatch is-diag"></i> Perfect calibration</span>
+                      <span><i class="rel-swatch is-raw"></i> Raw RF</span>
+                      <span><i class="rel-swatch is-cal"></i> Temperature-scaled RF</span>
+                    </div>
+                  </div>
+                  <div>
+                    <h4>Calibration &amp; Selective Abstention</h4>
+                    <div id="teCalibrationMetricsGrid" class="qa-metrics-grid mt-8"></div>
+                    <p class="muted small mt-8" id="teAbstentionNote"></p>
+                  </div>
+                </div>
+              </div>
             </article>
 
             <!-- Expandable Limitations & Technical Details -->
@@ -1571,6 +1737,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=22a2"></script>
+  <script src="/static/app.js?v=22b"></script>
 </body>
 </html>

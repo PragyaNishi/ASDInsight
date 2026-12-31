@@ -29,7 +29,18 @@
   let activeEvalModelName = null;
   let temporalEvalData = null;
   let activeTemporalModelName = null;
+  let activeTeMetric = "macro_f1";
+  let activeTeCmMode = "raw";
   let isTemporalEvalLoading = false;
+  let finalValidationData = null;
+  let studioModels = [];
+  let studioSamples = [];
+  let selectedStudioModelId = null;
+  let selectedSampleToken = "";
+  let isStudioPredicting = false;
+  let studioRequestSeq = 0;
+  let allDatasetsCache = [];
+  let activeDatasetFilter = "all";
   let activeUploadXhr = null;
   let isUploadInFlight = false;
   let isQaInFlight = false;
@@ -433,6 +444,34 @@
     });
     document.getElementById("teSelectedModelMeta").textContent = "";
     hideBanner(document.getElementById("temporalEvalFeedback"));
+
+    // Clear Offline Research Inference Studio state
+    studioRequestSeq += 1;
+    studioModels = [];
+    studioSamples = [];
+    selectedStudioModelId = null;
+    selectedSampleToken = "";
+    isStudioPredicting = false;
+    finalValidationData = null;
+    allDatasetsCache = [];
+    activeDatasetFilter = "all";
+    activeTeMetric = "macro_f1";
+    activeTeCmMode = "raw";
+    clearStudioResult();
+    const smGrid = document.getElementById("studioModelsGrid");
+    if (smGrid) smGrid.innerHTML = "";
+    const srBtn = document.getElementById("studioRunBtn");
+    if (srBtn) srBtn.disabled = true;
+    const sSel = document.getElementById("studioSampleSelect");
+    if (sSel) sSel.innerHTML = '<option value="">— Signed out —</option>';
+    const sMeta = document.getElementById("studioSampleMetaBox");
+    if (sMeta) { sMeta.hidden = true; sMeta.innerHTML = ""; }
+    const sAbst = document.getElementById("studioAbstainWrap");
+    if (sAbst) sAbst.hidden = true;
+    const sRegPill = document.getElementById("studioRegistryPill");
+    if (sRegPill) { sRegPill.textContent = "Signed out"; sRegPill.className = "status-pill pill-outline"; }
+    hideBanner(document.getElementById("studioRegistryFeedback"));
+    hideBanner(document.getElementById("studioPredictFeedback"));
 
     hideBanner(document.getElementById("dashboardFeedback"));
     hideBanner(document.getElementById("reportsFeedback"));
@@ -911,7 +950,479 @@
     return tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(" ");
   }
 
+  // ---------------- OFFLINE RESEARCH INFERENCE STUDIO ----------------
+
+  const STUDIO_MODEL_COPY = {
+    task18_targeted_sac_disc_svm: {
+      name: "Optimized RBF-SVM",
+      desc: "Top-performing offline classifier with refined rhythmic-arm discrimination across 255 skeleton features.",
+      badge: "Leading offline model",
+    },
+    task17_rf_reg_ext243_tempscaled: {
+      name: "Calibrated Random Forest",
+      desc: "Temperature-scaled probability model (T=0.6387) supporting uncertainty abstention on 243 features.",
+      badge: "Calibrated probabilities",
+    },
+    task17_svm_reg_ext243_bal: {
+      name: "Balanced RBF-SVM",
+      desc: "Regularized balanced-weight baseline across 243 features for historical comparison.",
+      badge: "Comparison model",
+    },
+    stage14d_svm_reg_ext243: {
+      name: "Candidate RBF-SVM",
+      desc: "Earlier single-split 243-feature RBF-SVM candidate kept for reproducibility.",
+      badge: "Historical candidate",
+    },
+    v1_mmasd_activity_romp2d_110: {
+      name: "Legacy v1 Baseline",
+      desc: "Original 110-clip prototype (27 features). Use the collapsible Legacy v1 section below.",
+      badge: "Legacy section below",
+    },
+    task19_common102_representation: {
+      name: "Cross-Domain Common-102",
+      desc: "Shared 12-joint feature representation benchmark only; no standalone classifier artifact.",
+      badge: "Benchmark only",
+    },
+    mediapipe_live_video_classifier: {
+      name: "Uploaded Video Classifier",
+      desc: "Reserved for a future MediaPipe-native model once authorized target-domain data is validated.",
+      badge: "Unavailable",
+    },
+  };
+
+  function studioCopyFor(model) {
+    return STUDIO_MODEL_COPY[model.model_id] || {
+      name: model.display_name || model.model_id,
+      desc: model.availability_reason || "Offline research model.",
+      badge: model.calibrated ? "Calibrated" : "Uncalibrated",
+    };
+  }
+
+  function clearStudioResult() {
+    const card = document.getElementById("studioResultCard");
+    if (card) card.hidden = true;
+    const ab = document.getElementById("studioAbstainBanner");
+    if (ab) ab.hidden = true;
+    const bars = document.getElementById("studioScoreBarsWrap");
+    if (bars) bars.innerHTML = "";
+    const grid = document.getElementById("studioResultMetaGrid");
+    if (grid) grid.innerHTML = "";
+    const prov = document.getElementById("studioProvenanceGrid");
+    if (prov) prov.innerHTML = "";
+    const lims = document.getElementById("studioResultLimitations");
+    if (lims) lims.innerHTML = "";
+  }
+
+  function getSelectedStudioModel() {
+    return studioModels.find((m) => m.model_id === selectedStudioModelId) || null;
+  }
+
+  function getFilteredStudioSamples() {
+    const clsFilter = (document.getElementById("studioClassFilter")?.value || "all");
+    const m = getSelectedStudioModel();
+    return studioSamples.filter((s) => {
+      if (clsFilter !== "all" && s.dataset_reference_label !== clsFilter) return false;
+      if (m && Array.isArray(m.compatible_model_ids) && m.compatible_model_ids.length) {
+        return m.compatible_model_ids.includes(m.model_id);
+      }
+      if (m && Array.isArray(s.compatible_model_ids) && s.compatible_model_ids.length) {
+        return s.compatible_model_ids.includes(m.model_id);
+      }
+      return true;
+    });
+  }
+
+  function syncStudioRunButton() {
+    const btn = document.getElementById("studioRunBtn");
+    const m = getSelectedStudioModel();
+    const canRun = Boolean(
+      !isStudioPredicting &&
+      m &&
+      m.supports_offline_predict &&
+      m.availability === "ready" &&
+      selectedSampleToken
+    );
+    if (btn) btn.disabled = !canRun;
+  }
+
+  function syncStudioAbstainControl() {
+    const wrap = document.getElementById("studioAbstainWrap");
+    const m = getSelectedStudioModel();
+    if (!wrap) return;
+    wrap.hidden = !(m && m.calibrated && m.supports_offline_predict && m.availability === "ready");
+  }
+
+  function renderStudioModels() {
+    const grid = document.getElementById("studioModelsGrid");
+    if (!grid) return;
+    if (!studioModels.length) {
+      grid.innerHTML = '<p class="muted small">No registered research models returned.</p>';
+      return;
+    }
+    grid.innerHTML = studioModels.map((m) => {
+      const copy = studioCopyFor(m);
+      const selectable = Boolean(m.supports_offline_predict && m.availability === "ready");
+      const isSel = selectable && m.model_id === selectedStudioModelId;
+      const statusBadge = m.availability === "ready"
+        ? (m.supports_offline_predict ? '<span class="status-pill pill-seafoam">Ready</span>' : '<span class="status-pill pill-outline">Separate tab</span>')
+        : m.availability === "benchmark_only"
+          ? '<span class="status-pill pill-outline">Benchmark only</span>'
+          : m.availability === "artifact_missing"
+            ? '<span class="status-pill pill-warn">Not installed</span>'
+            : '<span class="status-pill pill-outline">Unavailable</span>';
+      const calBadge = selectable
+        ? (m.calibrated
+            ? '<span class="status-pill pill-indigo">Calibrated probs</span>'
+            : '<span class="status-pill pill-outline">Decision margins</span>')
+        : "";
+      return `
+        <button
+          type="button"
+          class="studio-model-card ${isSel ? "is-selected" : ""} ${selectable ? "" : "is-disabled"}"
+          data-model-id="${esc(m.model_id)}"
+          role="radio"
+          aria-checked="${String(isSel)}"
+          aria-disabled="${String(!selectable)}"
+          ${selectable ? "" : "disabled"}
+        >
+          <div>
+            <div class="studio-model-card-head">
+              <strong>${esc(copy.name)}</strong>
+              <span class="studio-model-radio" aria-hidden="true"></span>
+            </div>
+            <p class="studio-model-desc mt-8">${esc(copy.desc)}</p>
+          </div>
+          <div class="studio-model-meta">
+            ${statusBadge}
+            ${calBadge}
+            <span class="format-chip">${esc(String(m.feature_count))} features</span>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    grid.querySelectorAll(".studio-model-card:not(:disabled)").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextId = btn.dataset.modelId;
+        if (nextId === selectedStudioModelId) return;
+        selectedStudioModelId = nextId;
+        studioRequestSeq += 1;
+        clearStudioResult();
+        hideBanner(document.getElementById("studioPredictFeedback"));
+        renderStudioModels();
+        renderStudioSamples();
+        syncStudioAbstainControl();
+        syncStudioRunButton();
+      });
+    });
+  }
+
+  function renderStudioSampleMeta() {
+    const box = document.getElementById("studioSampleMetaBox");
+    if (!box) return;
+    const item = studioSamples.find((s) => s.sample_token === selectedSampleToken);
+    if (!item) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    const validPct = `${(Number(item.valid_joint_ratio || 0) * 100).toFixed(1)}%`;
+    const viewLabel = item.is_oblique_view ? "Oblique view" : "Standard view";
+    box.innerHTML = `
+      <span>Token: <strong>${esc(item.sample_token)}</strong></span>
+      <span>Reference class: <strong>${esc(item.display_label)}</strong></span>
+      <span>Frames: <strong>${esc(String(item.raw_num_frames))}</strong></span>
+      <span>Valid joints: <strong>${esc(validPct)}</strong></span>
+      <span>Camera: <strong>${esc(viewLabel)}</strong></span>
+    `;
+    box.hidden = false;
+  }
+
+  function renderStudioSamples() {
+    const sel = document.getElementById("studioSampleSelect");
+    if (!sel) return;
+    const list = getFilteredStudioSamples();
+    if (!list.length) {
+      sel.innerHTML = '<option value="">— No matching compatible samples —</option>';
+      selectedSampleToken = "";
+      renderStudioSampleMeta();
+      syncStudioRunButton();
+      return;
+    }
+    if (!list.some((s) => s.sample_token === selectedSampleToken)) {
+      selectedSampleToken = list[0].sample_token;
+    }
+    sel.innerHTML = list.map((s) => {
+      const label = `${s.display_label} · ${s.sample_token} (${s.raw_num_frames} frames)`;
+      return `<option value="${esc(s.sample_token)}" ${s.sample_token === selectedSampleToken ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("");
+    renderStudioSampleMeta();
+    syncStudioRunButton();
+  }
+
+  async function loadOfflineInferenceStudio() {
+    const gen = sessionGeneration;
+    const regPill = document.getElementById("studioRegistryPill");
+    const regFb = document.getElementById("studioRegistryFeedback");
+    const samplesPill = document.getElementById("studioSamplesCountPill");
+    const emptyBox = document.getElementById("studioSamplesEmptyState");
+    const emptyMsg = document.getElementById("studioSamplesEmptyMsg");
+    const ctrlWrap = document.getElementById("studioSampleControlsWrap");
+    hideBanner(regFb);
+    hideBanner(document.getElementById("studioPredictFeedback"));
+
+    try {
+      const [reg, sm] = await Promise.all([
+        apiJson("/api/v1/research/models"),
+        apiJson("/api/v1/research/offline/samples?per_class=2"),
+      ]);
+      if (gen !== sessionGeneration || !currentUser) return;
+
+      studioModels = reg.models || [];
+      const readyModels = studioModels.filter((m) => m.supports_offline_predict && m.availability === "ready");
+      if (regPill) {
+        regPill.textContent = readyModels.length > 0
+          ? `${readyModels.length} model${readyModels.length === 1 ? "" : "s"} ready`
+          : "Offline models unavailable";
+        regPill.className = readyModels.length > 0 ? "status-pill pill-seafoam" : "status-pill pill-warn";
+      }
+      if (!selectedStudioModelId || !readyModels.some((m) => m.model_id === selectedStudioModelId)) {
+        selectedStudioModelId = readyModels.length ? readyModels[0].model_id : null;
+      }
+
+      if (!sm.available || !(sm.samples || []).length) {
+        studioSamples = [];
+        selectedSampleToken = "";
+        if (samplesPill) samplesPill.textContent = "Unavailable";
+        if (emptyMsg) emptyMsg.textContent = sm.status_message || "Local offline dataset files are not present in this environment.";
+        if (emptyBox) emptyBox.hidden = false;
+        if (ctrlWrap) ctrlWrap.hidden = true;
+      } else {
+        studioSamples = sm.samples;
+        if (samplesPill) samplesPill.textContent = `${sm.returned_count} samples (${sm.total_dataset_clips.toLocaleString()} total)`;
+        if (emptyBox) emptyBox.hidden = true;
+        if (ctrlWrap) ctrlWrap.hidden = false;
+
+        const clsSel = document.getElementById("studioClassFilter");
+        if (clsSel) {
+          const prev = clsSel.value || "all";
+          const seen = new Map();
+          studioSamples.forEach((s) => seen.set(s.dataset_reference_label, s.display_label));
+          const sorted = Array.from(seen.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+          clsSel.innerHTML = `<option value="all">All ${sorted.length} activity classes</option>` +
+            sorted.map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+          if (prev !== "all" && seen.has(prev)) clsSel.value = prev;
+        }
+      }
+
+      renderStudioModels();
+      renderStudioSamples();
+      syncStudioAbstainControl();
+      syncStudioRunButton();
+    } catch (err) {
+      if (gen !== sessionGeneration) return;
+      if (!handleAuthExpired(err)) {
+        if (regPill) {
+          regPill.textContent = "Load failed";
+          regPill.className = "status-pill pill-danger";
+        }
+        showBanner(regFb, `Could not load offline model registry: ${err.message}`);
+      }
+    }
+  }
+
+  function renderStudioPrediction(pred) {
+    const card = document.getElementById("studioResultCard");
+    const m = getSelectedStudioModel();
+    const copy = m ? studioCopyFor(m) : { name: pred.provenance?.model_id || "Model" };
+    const isCal = Boolean(pred.calibrated && pred.score_type === "temperature_scaled_probability");
+    const isMargin = !isCal && pred.score_type === "svm_decision_margin_uncalibrated";
+    const isAbstained = Boolean(pred.abstained);
+
+    const heading = document.getElementById("studioResultHeading");
+    const subline = document.getElementById("studioResultSubline");
+    const badge = document.getElementById("studioResultBadge");
+    const abstainBanner = document.getElementById("studioAbstainBanner");
+    const abstainText = document.getElementById("studioAbstainText");
+
+    if (isAbstained) {
+      heading.textContent = `Top candidate: ${pred.predicted_label} (not confirmed)`;
+      badge.textContent = "Abstained · Uncertain";
+      badge.className = "status-pill pill-warn";
+      abstainBanner.hidden = false;
+      abstainText.textContent =
+        `Top calibrated probability (${(Number(pred.top_probability || 0) * 100).toFixed(1)}%) fell below the ${(Number(pred.abstention_threshold || 0.55) * 100).toFixed(0)}% threshold. Do not treat "${pred.predicted_label}" as a confirmed prediction.`;
+    } else {
+      heading.textContent = pred.predicted_label;
+      badge.textContent = isCal ? "Calibrated probability" : "Uncalibrated SVM margin";
+      badge.className = isCal ? "status-pill pill-seafoam" : "status-pill pill-indigo";
+      abstainBanner.hidden = true;
+    }
+
+    subline.textContent = `${copy.name} · Offline MMASD skeleton sample`;
+
+    const matchesRef = pred.dataset_reference_label
+      ? (pred.predicted_class === pred.dataset_reference_label ? "Matches reference" : "Differs from reference")
+      : "No reference label";
+    const refDisplay = pred.dataset_reference_label ? formatClassLabel(pred.dataset_reference_label) : "None";
+    const scoreChip = isCal
+      ? ["Top Probability", `${(Number(pred.top_probability || 0) * 100).toFixed(2)}%`]
+      : ["Top Margin Gap", pred.top_margin_gap !== null && pred.top_margin_gap !== undefined ? `${Number(pred.top_margin_gap).toFixed(3)} (margin)` : "—"];
+
+    const iq = pred.input_quality || {};
+    const metaChips = [
+      [isAbstained ? "Candidate (Unconfirmed)" : "Predicted Activity", pred.predicted_label],
+      ["Reference Label", `${refDisplay} (${matchesRef})`],
+      scoreChip,
+      ["Score Type", isCal ? `Calibrated prob (T=${pred.temperature_T ?? "?"})` : "SVM decision margin (not %)"],
+      ["Input Quality", `${iq.raw_num_frames ?? "?"} frames · ${(Number(iq.valid_joint_ratio || 0) * 100).toFixed(0)}% valid`],
+      ["Input Domain", pred.provenance?.input_domain === "romp2d_smpl24" ? "ROMP 2D (offline)" : (pred.provenance?.input_domain || "—")],
+    ];
+    document.getElementById("studioResultMetaGrid").innerHTML = metaChips
+      .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+      .join("");
+
+    const scores = pred.class_scores || [];
+    const scoresHeading = document.getElementById("studioScoresHeading");
+    const scoresNote = document.getElementById("studioScoresNote");
+    if (isCal) {
+      scoresHeading.textContent = "Calibrated Activity Probabilities (All 11 Classes)";
+      scoresNote.textContent = `Temperature-scaled probabilities (T = ${pred.temperature_T ?? "0.6387"}). Sums to ~100%.`;
+      document.getElementById("studioScoreBarsWrap").innerHTML = scores.map((sc, idx) => {
+        const pct = Math.max(0, Math.min(100, Number(sc.score || 0) * 100));
+        const fillCls = idx === 0 ? (isAbstained ? "is-top-abstain" : "is-top-prob") : "";
+        return `
+          <div class="studio-score-row">
+            <span class="studio-score-label ${idx === 0 ? "is-top" : ""}" title="${esc(sc.class_name)}">${esc(sc.display_label)}</span>
+            <div class="studio-score-track"><div class="studio-score-fill ${fillCls}" style="width:${pct.toFixed(1)}%"></div></div>
+            <span class="studio-score-val">${pct.toFixed(2)}%</span>
+          </div>`;
+      }).join("");
+    } else {
+      scoresHeading.textContent = "Decision Margins (All 11 Classes — Not Probabilities)";
+      scoresNote.textContent = "Raw one-vs-one SVM decision scores. Relative ordering reflects class separation — never interpret these values as percentages or calibrated confidence.";
+      const vals = scores.map((s) => Number(s.score || 0));
+      const minV = vals.length ? Math.min(...vals) : 0;
+      const maxV = vals.length ? Math.max(...vals) : 1;
+      const span = Math.max(1e-6, maxV - minV);
+      document.getElementById("studioScoreBarsWrap").innerHTML = scores.map((sc, idx) => {
+        const v = Number(sc.score || 0);
+        const relW = Math.max(4, Math.min(100, ((v - minV) / span) * 100));
+        return `
+          <div class="studio-score-row">
+            <span class="studio-score-label ${idx === 0 ? "is-top" : ""}" title="${esc(sc.class_name)}">${esc(sc.display_label)}</span>
+            <div class="studio-score-track"><div class="studio-score-fill ${idx === 0 ? "is-top-margin" : ""}" style="width:${relW.toFixed(1)}%"></div></div>
+            <span class="studio-score-val">${v.toFixed(3)}</span>
+          </div>`;
+      }).join("");
+    }
+
+    const pv = pred.provenance || {};
+    const provChips = [
+      ["Model Version", pv.model_version || "—"],
+      ["Feature Schema", pv.feature_schema || "—"],
+      ["Features Finite", `${iq.feature_count_finite ?? "?"} / ${iq.feature_count_expected ?? "?"}`],
+      ["Artifact Integrity", pv.checksum_verified ? `Verified (${pv.artifact_sha256_prefix || "sha"})` : "Unverified"],
+      ["Input Source", pv.input_source === "authorized_local_romp2d_sample" ? "Authorized local sample" : (pv.input_source || "—")],
+      ["MediaPipe Compatible", pv.mediapipe_compatible ? "Yes" : "No (ROMP 2D only)"],
+    ];
+    document.getElementById("studioProvenanceGrid").innerHTML = provChips
+      .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+      .join("");
+    const lims = [...(iq.warnings || []), ...(pred.limitations || [])];
+    document.getElementById("studioResultLimitations").innerHTML = lims.map((x) => `<li>${esc(x)}</li>`).join("");
+    card.hidden = false;
+  }
+
+  async function runStudioInference() {
+    if (isStudioPredicting) return;
+    const m = getSelectedStudioModel();
+    const fb = document.getElementById("studioPredictFeedback");
+    hideBanner(fb);
+    if (!m || !m.supports_offline_predict || m.availability !== "ready") {
+      showBanner(fb, "Please select a ready offline research model.");
+      return;
+    }
+    if (!selectedSampleToken) {
+      showBanner(fb, "Please select a compatible research sample.");
+      return;
+    }
+
+    const gen = sessionGeneration;
+    const reqSeq = ++studioRequestSeq;
+    isStudioPredicting = true;
+    const runBtn = document.getElementById("studioRunBtn");
+    const runStatus = document.getElementById("studioRunStatus");
+    if (runBtn) runBtn.disabled = true;
+    if (runStatus) runStatus.hidden = false;
+
+    const payload = {
+      model_id: m.model_id,
+      sample_token: selectedSampleToken,
+    };
+    if (m.calibrated) {
+      const slider = document.getElementById("studioAbstainSlider");
+      payload.abstention_threshold = slider ? Number(slider.value) : 0.55;
+    }
+
+    try {
+      const pred = await apiJson("/api/v1/research/offline/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (gen !== sessionGeneration || reqSeq !== studioRequestSeq || !currentUser) return;
+      renderStudioPrediction(pred);
+    } catch (err) {
+      if (gen !== sessionGeneration || reqSeq !== studioRequestSeq) return;
+      if (!handleAuthExpired(err)) {
+        clearStudioResult();
+        showBanner(fb, `Inference failed: ${err.message}`);
+      }
+    } finally {
+      if (reqSeq === studioRequestSeq) {
+        isStudioPredicting = false;
+        if (runStatus) runStatus.hidden = true;
+        syncStudioRunButton();
+      }
+    }
+  }
+
+  const studioRefreshBtn = document.getElementById("studioRefreshBtn");
+  if (studioRefreshBtn) studioRefreshBtn.addEventListener("click", loadOfflineInferenceStudio);
+  const studioClassFilter = document.getElementById("studioClassFilter");
+  if (studioClassFilter) {
+    studioClassFilter.addEventListener("change", () => {
+      studioRequestSeq += 1;
+      clearStudioResult();
+      renderStudioSamples();
+    });
+  }
+  const studioSampleSelect = document.getElementById("studioSampleSelect");
+  if (studioSampleSelect) {
+    studioSampleSelect.addEventListener("change", (e) => {
+      selectedSampleToken = e.target.value;
+      studioRequestSeq += 1;
+      clearStudioResult();
+      hideBanner(document.getElementById("studioPredictFeedback"));
+      renderStudioSampleMeta();
+      syncStudioRunButton();
+    });
+  }
+  const studioAbstainSlider = document.getElementById("studioAbstainSlider");
+  if (studioAbstainSlider) {
+    studioAbstainSlider.addEventListener("input", (e) => {
+      const valEl = document.getElementById("studioAbstainValue");
+      if (valEl) valEl.textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+      studioRequestSeq += 1;
+      clearStudioResult();
+    });
+  }
+  const studioRunBtn = document.getElementById("studioRunBtn");
+  if (studioRunBtn) studioRunBtn.addEventListener("click", runStudioInference);
+
   async function loadResearchDemoPage() {
+    await loadOfflineInferenceStudio();
     await loadResearchActivityStatus();
     if (researchActivityStatus && researchActivityStatus.available) {
       await loadResearchEligibleAnalyses();
@@ -2428,43 +2939,123 @@
 
   // ---------------- RESEARCH DATASETS & PREVIOUS REPORTS ----------------
 
-  async function loadDatasets() {
+  // ---------------- DATASET EXPLORER (6 SOURCES) ----------------
+
+  const ENHANCED_MMASD_CANDIDATE = {
+    display_name: "Enhanced-MMASD (MMASD+)",
+    availability_status: "future_candidate",
+    available_on_disk: false,
+    used_in_training: false,
+    category: "candidate",
+    local_file_count: 0,
+    local_record_count: null,
+    local_participant_count: null,
+    purpose: "Potential future source of MediaPipe-derived skeleton sequences for cross-domain motor activity research.",
+    modalities: "Published MediaPipe-derived 3D skeleton CSVs (input_size=75 discrepancy pending verification).",
+    annotations_scope: "11 motor activity classes reported in paper (1,315 clips vs. 1,693 local ROMP2D clips).",
+    training_eligibility: "Not eligible yet (license & schema unverified)",
+    cohort_scope: "Future research candidate only — zero data downloaded.",
+    known_limitations: [
+      "Upstream repository has no root LICENSE file; explicit usage/DUA confirmation is required.",
+      "Schema uses 75 input columns rather than standard MediaPipe Pose 33 (99/132 cols).",
+      "Contributed zero samples to any currently reported ASDInsight model score.",
+    ],
+  };
+
+  function renderFilteredDatasets() {
     const grid = document.getElementById("datasetsCardsGrid");
-    try {
-      const datasets = await apiJson("/api/v1/datasets");
-      grid.innerHTML = datasets.map((d) => {
-        const statusLabelMap = {
-          available_usable: "Available (Usable Labels)",
-          missing_annotations: "Available (No ASD Labels)",
-          metadata_only: "Metadata Only",
-          empty_directory: "Empty Directory",
-          not_available_locally: "Not Available Locally",
-          requires_external_authorisation: "Requires External Auth",
-        };
-        const badgeText = statusLabelMap[d.availability_status] || d.integration_status;
-        const pillClass = d.available_on_disk ? "pill-seafoam" : "pill-warn";
-        const countBits = [
-          `Files: ${d.local_file_count ?? d.local_item_count}`,
-          d.local_record_count !== null && d.local_record_count !== undefined ? `Records: ${d.local_record_count}` : null,
-          d.local_session_count !== null && d.local_session_count !== undefined ? `Sessions: ${d.local_session_count}` : null,
-          d.local_participant_count !== null && d.local_participant_count !== undefined ? `Participants: ${d.local_participant_count}` : "Participants: Unverified",
-        ].filter(Boolean).join(" · ");
-        return `
-          <article class="card dataset-card">
+    if (!grid) return;
+    const items = allDatasetsCache.filter((d) => {
+      if (activeDatasetFilter === "all") return true;
+      if (activeDatasetFilter === "local") return Boolean(d.available_on_disk);
+      if (activeDatasetFilter === "training") return Boolean(d.used_in_training);
+      if (activeDatasetFilter === "candidate") return !d.available_on_disk;
+      return true;
+    });
+    if (!items.length) {
+      grid.innerHTML = '<div class="card"><p class="muted small">No datasets match the selected filter.</p></div>';
+      return;
+    }
+    const statusLabelMap = {
+      available_usable: "Available (Usable)",
+      missing_annotations: "Available locally",
+      metadata_only: "Metadata only",
+      empty_directory: "Not acquired",
+      not_available_locally: "Not available",
+      requires_external_authorisation: "External auth required",
+      future_candidate: "Future candidate",
+    };
+    grid.innerHTML = items.map((d) => {
+      const badgeText = statusLabelMap[d.availability_status] || d.integration_status || "Research";
+      const pillClass = d.used_in_training ? "pill-indigo" : (d.available_on_disk ? "pill-seafoam" : "pill-outline");
+      const sizeText = d.local_record_count !== null && d.local_record_count !== undefined
+        ? `${Number(d.local_record_count).toLocaleString()} records`
+        : (d.local_file_count ? `${d.local_file_count} local files` : "0 local files");
+      const partText = d.local_participant_count !== null && d.local_participant_count !== undefined
+        ? `${d.local_participant_count} participants`
+        : "Not verified";
+      const eligBadge = d.used_in_training
+        ? '<span class="status-pill pill-indigo">Used in offline training</span>'
+        : d.available_on_disk
+          ? '<span class="status-pill pill-outline">Metadata / exploration only</span>'
+          : '<span class="status-pill pill-outline">Not used in training</span>';
+      return `
+        <article class="card dataset-card">
+          <div>
             <div class="dataset-card-head">
               <h3>${esc(d.display_name)}</h3>
               <span class="status-pill ${pillClass}">${esc(badgeText)}</span>
             </div>
-            <p class="small"><strong>Local Counts:</strong> ${esc(countBits)}</p>
-            ${d.count_notes ? `<p class="small muted">${esc(d.count_notes)}</p>` : ""}
-            <p class="small"><strong>Purpose:</strong> ${esc(d.purpose)}</p>
-            <p class="small"><strong>Behavioral Info:</strong> ${esc(d.modalities)}</p>
-            <p class="small"><strong>Annotations / Labels:</strong> ${esc(d.annotations_scope)}</p>
-            <p class="small"><strong>Research Scope:</strong> ${esc(d.cohort_scope)}</p>
-            <p class="small muted"><strong>Known Limits:</strong> ${esc((d.known_limitations || []).join(" "))}</p>
-          </article>
-        `;
-      }).join("");
+            <p class="small muted" style="margin:6px 0 0;">${esc(d.purpose)}</p>
+            <dl class="ds-meta-list">
+              <div><dt>Modality</dt><dd>${esc(d.modalities)}</dd></div>
+              <div><dt>Local Size</dt><dd>${esc(sizeText)}</dd></div>
+              <div><dt>Participants</dt><dd>${esc(partText)}</dd></div>
+              <div><dt>Training Scope</dt><dd>${esc(d.training_eligibility || (d.used_in_training ? "Offline activity benchmark" : "Not trained"))}</dd></div>
+            </dl>
+            <div class="mt-8">${eligBadge}</div>
+          </div>
+          <details class="inline-tech-details mt-8">
+            <summary>Annotations &amp; limitations</summary>
+            <p class="small"><strong>Annotations:</strong> ${esc(d.annotations_scope)}</p>
+            ${d.count_notes ? `<p class="small mt-8">${esc(d.count_notes)}</p>` : ""}
+            <ul class="clean-list small mt-8">
+              ${(d.known_limitations || []).map((l) => `<li>${esc(l)}</li>`).join("")}
+            </ul>
+          </details>
+        </article>
+      `;
+    }).join("");
+  }
+
+  document.querySelectorAll("#dsFilterPills [data-ds-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeDatasetFilter = btn.dataset.dsFilter;
+      document.querySelectorAll("#dsFilterPills [data-ds-filter]").forEach((b) => {
+        const active = b.dataset.dsFilter === activeDatasetFilter;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderFilteredDatasets();
+    });
+  });
+
+  async function loadDatasets() {
+    const grid = document.getElementById("datasetsCardsGrid");
+    try {
+      const datasets = await apiJson("/api/v1/datasets");
+      const enriched = datasets.map((d) => {
+        const isMmasd = /mmasd/i.test(d.display_name || "");
+        return {
+          ...d,
+          used_in_training: isMmasd && Boolean(d.available_on_disk),
+          training_eligibility: isMmasd
+            ? "Offline activity recognition (1,693 clips)"
+            : (d.available_on_disk ? "Adapter & metadata only (no training)" : "Not acquired locally"),
+        };
+      });
+      allDatasetsCache = [...enriched, ENHANCED_MMASD_CANDIDATE];
+      renderFilteredDatasets();
     } catch (err) {
       if (!handleAuthExpired(err)) {
         grid.innerHTML = `<div class="card"><p class="muted">${esc(err.message)}</p></div>`;
@@ -2735,21 +3326,26 @@
       const head = classes.map((c) => `<th title="${esc(c)}">${esc(shortClassLabel(c))}</th>`).join("");
       const body = cm.map((row, ri) => {
         const clsName = classes[ri];
+        const rowSum = row.reduce((a, b) => a + b, 0) || 1;
         const cells = row.map((cnt, ci) => {
           const isDiag = ri === ci;
-          const intensity = cnt / maxVal;
+          const frac = cnt / rowSum;
+          const intensity = activeTeCmMode === "norm" ? frac : (cnt / maxVal);
           let bg = "#FFFFFF";
           let fg = "#263238";
           if (cnt > 0 && isDiag) {
             const alpha = (0.18 + 0.78 * intensity).toFixed(2);
-            bg = `rgba(22, 78, 86, ${alpha})`;
-            fg = intensity > 0.45 ? "#FFFFFF" : "#12343B";
+            bg = `rgba(13, 148, 136, ${alpha})`;
+            fg = intensity > 0.45 ? "#FFFFFF" : "#115E59";
           } else if (cnt > 0 && !isDiag) {
-            const alpha = (0.10 + 0.65 * Math.min(1, cnt / 90)).toFixed(2);
-            bg = `rgba(184, 122, 30, ${alpha})`;
-            fg = cnt >= 45 ? "#FFFFFF" : "#5B3B0A";
+            const normOff = activeTeCmMode === "norm" ? Math.min(1, frac * 1.4) : Math.min(1, cnt / 90);
+            const alpha = (0.10 + 0.65 * normOff).toFixed(2);
+            bg = `rgba(217, 119, 6, ${alpha})`;
+            fg = normOff >= 0.45 ? "#FFFFFF" : "#78350F";
           }
-          return `<td style="background:${bg};color:${fg};${isDiag ? "font-weight:700;" : ""}" title="Actual: ${esc(clsName)} | Pred: ${esc(classes[ci])} | Count: ${cnt}">${cnt}</td>`;
+          const display = activeTeCmMode === "norm" ? `${(frac * 100).toFixed(1)}%` : String(cnt);
+          const aria = `Actual ${shortClassLabel(clsName)}, Predicted ${shortClassLabel(classes[ci])}: ${cnt} clips (${(frac * 100).toFixed(1)}%)`;
+          return `<td tabindex="0" aria-label="${esc(aria)}" style="background:${bg};color:${fg};${isDiag ? "font-weight:700;" : ""}" title="${esc(aria)}">${display}</td>`;
         }).join("");
         return `<tr><td title="${esc(clsName)}">${esc(shortClassLabel(clsName))}</td>${cells}</tr>`;
       }).join("");
@@ -2790,6 +3386,189 @@
         : "<p class='muted small'>Sorted participant distribution unavailable.</p>";
     }
   }
+
+  const TE_METRIC_META = {
+    macro_f1: { label: "Macro-F1", desc: "Sorted highest-first by Macro-F1 across all 11 activity classes (3-fold grouped CV).", lowerBetter: false, cls: "te-fill-f1" },
+    balanced_accuracy: { label: "Balanced Accuracy", desc: "Sorted highest-first by mean recall across all 11 classes.", lowerBetter: false, cls: "te-fill-bal" },
+    accuracy: { label: "Accuracy", desc: "Sorted highest-first by overall clip accuracy (sensitive to class imbalance).", lowerBetter: false, cls: "te-fill-acc" },
+    weighted_f1: { label: "Weighted F1", desc: "Sorted highest-first by support-weighted F1 score.", lowerBetter: false, cls: "te-fill-f1" },
+    train_to_oof_macro_f1_gap: { label: "Generalization Gap", desc: "Sorted lowest-first (smaller Train-to-OOF Macro-F1 gap indicates less overfitting).", lowerBetter: true, cls: "is-gap" },
+  };
+
+  function renderTeMetricChart(metricKey) {
+    if (!temporalEvalData || !temporalEvalData.models.length) return;
+    activeTeMetric = TE_METRIC_META[metricKey] ? metricKey : "macro_f1";
+    const meta = TE_METRIC_META[activeTeMetric];
+    const descEl = document.getElementById("teMetricDesc");
+    if (descEl) descEl.textContent = meta.desc;
+    document.querySelectorAll("#teMetricTabs [data-te-metric]").forEach((b) => {
+      const act = b.dataset.teMetric === activeTeMetric;
+      b.classList.toggle("active", act);
+      b.setAttribute("aria-selected", String(act));
+    });
+    const rows = [...temporalEvalData.models].sort((a, b) => {
+      const av = a[activeTeMetric];
+      const bv = b[activeTeMetric];
+      if (av === null || av === undefined) return 1;
+      if (bv === null || bv === undefined) return -1;
+      return meta.lowerBetter ? (av - bv) : (bv - av);
+    });
+    const chartEl = document.getElementById("teComparisonChart");
+    if (!chartEl) return;
+    chartEl.innerHTML = rows.map((m) => {
+      const raw = m[activeTeMetric];
+      const has = raw !== null && raw !== undefined && Number.isFinite(Number(raw));
+      const val = has ? Number(raw) : 0;
+      const pct = meta.lowerBetter ? Math.min(100, Math.max(2, val * 250)) : Math.min(100, Math.max(2, val * 100));
+      const valTxt = has ? `${(val * 100).toFixed(2)}%` : "Unavailable";
+      const fillStyle = meta.lowerBetter ? "background:#D97706;" : "";
+      return `
+        <div class="te-bar-group">
+          <div class="te-bar-label">
+            <strong>${esc(m.display_name)}</strong>
+            <span class="muted small">${esc(meta.label)}: <strong>${esc(valTxt)}</strong></span>
+          </div>
+          <div class="te-bar-track"><div class="te-bar-fill ${meta.cls}" style="width:${pct.toFixed(1)}%;${fillStyle}"></div></div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  document.querySelectorAll("#teMetricTabs [data-te-metric]").forEach((b) => {
+    b.addEventListener("click", () => renderTeMetricChart(b.dataset.teMetric));
+  });
+  document.querySelectorAll("#teCmModeToggle [data-cm-mode]").forEach((b) => {
+    b.addEventListener("click", () => {
+      activeTeCmMode = b.dataset.cmMode === "norm" ? "norm" : "raw";
+      document.querySelectorAll("#teCmModeToggle [data-cm-mode]").forEach((btn) => {
+        const act = btn.dataset.cmMode === activeTeCmMode;
+        btn.classList.toggle("active", act);
+        btn.setAttribute("aria-pressed", String(act));
+      });
+      if (temporalEvalData) renderTemporalModelDetails(activeTemporalModelName);
+    });
+  });
+
+  function renderReliabilityDiagramSvg(rawBins, calBins) {
+    const svg = document.getElementById("teReliabilitySvg");
+    if (!svg) return;
+    const W = 360, H = 240, padL = 42, padR = 16, padT = 16, padB = 34;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const sx = (x) => padL + x * pw;
+    const sy = (y) => padT + (1 - y) * ph;
+
+    const gridTicks = [0, 0.25, 0.5, 0.75, 1.0];
+    const gridLines = gridTicks.map((t) => `
+      <line x1="${sx(0)}" y1="${sy(t)}" x2="${sx(1)}" y2="${sy(t)}" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="${padL - 6}" y="${sy(t) + 3}" text-anchor="end" font-size="9" fill="#64748B">${Math.round(t * 100)}%</text>
+      <text x="${sx(t)}" y="${H - 12}" text-anchor="middle" font-size="9" fill="#64748B">${Math.round(t * 100)}%</text>
+    `).join("");
+
+    const linePath = (bins) => {
+      const valid = (bins || []).filter((b) => b.count > 0 && Number.isFinite(b.mean_conf) && Number.isFinite(b.accuracy));
+      if (!valid.length) return "";
+      return valid.map((b, i) => `${i === 0 ? "M" : "L"}${sx(b.mean_conf).toFixed(1)},${sy(b.accuracy).toFixed(1)}`).join(" ");
+    };
+    const dots = (bins, color, label) => (bins || [])
+      .filter((b) => b.count > 0 && Number.isFinite(b.mean_conf) && Number.isFinite(b.accuracy))
+      .map((b) => `<circle cx="${sx(b.mean_conf).toFixed(1)}" cy="${sy(b.accuracy).toFixed(1)}" r="3.4" fill="${color}" stroke="#FFFFFF" stroke-width="1.2"><title>${esc(label)} · ${esc(b.bin)} (n=${b.count}): conf ${(b.mean_conf * 100).toFixed(1)}%, acc ${(b.accuracy * 100).toFixed(1)}%</title></circle>`)
+      .join("");
+
+    svg.innerHTML = `
+      ${gridLines}
+      <line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 4"/>
+      <path d="${linePath(rawBins)}" fill="none" stroke="#D97706" stroke-width="2" stroke-linejoin="round"/>
+      <path d="${linePath(calBins)}" fill="none" stroke="#0D9488" stroke-width="2.2" stroke-linejoin="round"/>
+      ${dots(rawBins, "#D97706", "Raw RF")}
+      ${dots(calBins, "#0D9488", "Scaled RF")}
+      <text x="${padL + pw / 2}" y="${H - 1}" text-anchor="middle" font-size="9.5" fill="#475569">Mean predicted confidence</text>
+      <text transform="rotate(-90 12 ${padT + ph / 2})" x="12" y="${padT + ph / 2}" text-anchor="middle" font-size="9.5" fill="#475569">Observed accuracy</text>
+    `;
+  }
+
+  async function loadFinalValidationSection() {
+    const gen = sessionGeneration;
+    const pill = document.getElementById("teFvStatusPill");
+    const unavail = document.getElementById("teFvUnavailableBox");
+    const unavailMsg = document.getElementById("teFvUnavailableMsg");
+    const content = document.getElementById("teFvContent");
+    if (!pill || !content || !unavail) return;
+    try {
+      const fv = await apiJson("/api/v1/research/final-validation");
+      if (gen !== sessionGeneration || !currentUser) return;
+      finalValidationData = fv;
+      if (!fv.available || !Object.keys(fv.candidates || {}).length) {
+        pill.textContent = "Unavailable";
+        pill.className = "status-pill pill-outline";
+        if (unavailMsg) unavailMsg.textContent = fv.status_message || "Multi-partition validation summary not installed.";
+        unavail.hidden = false;
+        content.hidden = true;
+        return;
+      }
+      pill.textContent = `${fv.n_distinct_partitions || 5} distinct partitions`;
+      pill.className = "status-pill pill-seafoam";
+      unavail.hidden = true;
+      content.hidden = false;
+
+      const cands = Object.values(fv.candidates || {});
+      document.getElementById("teFvTableWrap").innerHTML = `
+        <table class="data-table compact-table">
+          <thead>
+            <tr>
+              <th>Candidate Model</th>
+              <th>Features</th>
+              <th>Macro-F1 (Mean ± Std)</th>
+              <th>Balanced Acc</th>
+              <th>Gap</th>
+              <th>Calibration</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cands.map((c) => `
+              <tr>
+                <td><strong>${esc(c.display_label)}</strong></td>
+                <td>${esc(String(c.n_features))}</td>
+                <td>${Number(c.macro_f1_mean).toFixed(4)} ± ${Number(c.macro_f1_std).toFixed(4)}</td>
+                <td>${Number(c.balanced_acc_mean).toFixed(4)}</td>
+                <td>${Number(c.gap_mean).toFixed(4)}</td>
+                <td>${c.probabilities_calibrated ? "Calibrated" : "Uncalibrated"}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+
+      const cal = fv.calibration_comparison || {};
+      const rfRaw = cal.rf_raw || {};
+      const rfCal = cal.rf_temperature_scaled || {};
+      const abst = cal.rf_selective_abstention_summary || {};
+      renderReliabilityDiagramSvg(rfRaw.reliability_bins_pooled_5parts, rfCal.reliability_bins_pooled_5parts);
+
+      const calChips = [
+        ["Brier Score (Scaled RF)", rfCal.brier_mean !== undefined ? Number(rfCal.brier_mean).toFixed(4) : "—"],
+        ["ECE 10-bin (Scaled RF)", rfCal.ece_10bin_mean !== undefined ? Number(rfCal.ece_10bin_mean).toFixed(4) : "—"],
+        ["NLL (Scaled RF)", rfCal.nll_mean !== undefined ? Number(rfCal.nll_mean).toFixed(4) : "—"],
+        ["Median Temp (T)", cal.rf_temperature_median !== undefined ? Number(cal.rf_temperature_median).toFixed(4) : "—"],
+        ["Selective Acc (≈85% cov)", abst.mean_selective_acc !== undefined ? `${(Number(abst.mean_selective_acc) * 100).toFixed(2)}%` : "—"],
+        ["Unfiltered Acc (100% cov)", abst.mean_unfiltered_acc !== undefined ? `${(Number(abst.mean_unfiltered_acc) * 100).toFixed(2)}%` : "—"],
+      ];
+      document.getElementById("teCalibrationMetricsGrid").innerHTML = calChips
+        .map(([lbl, val]) => `<div class="qa-chip"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>`)
+        .join("");
+      const abstEl = document.getElementById("teAbstentionNote");
+      if (abstEl && abst.mean_acc_gain !== undefined) {
+        abstEl.textContent = `Abstaining on the least-confident ~${((1 - Number(abst.mean_coverage || 0.85)) * 100).toFixed(1)}% of clips improves Random Forest accuracy by +${(Number(abst.mean_acc_gain) * 100).toFixed(2)} percentage points (offline MMASD only).`;
+      }
+    } catch (err) {
+      if (gen !== sessionGeneration) return;
+      if (!handleAuthExpired(err)) {
+        pill.textContent = "Unavailable";
+        unavail.hidden = false;
+        content.hidden = true;
+      }
+    }
+  }
+
 
   function renderTemporalEvaluationDashboard(data) {
     temporalEvalData = data;
@@ -2843,17 +3622,7 @@
       .map(([k, v]) => `<div class="qa-chip"><span>${esc(leaderLabels[k] || prettyName(k))}</span><strong>${esc(v)}</strong></div>`)
       .join("");
 
-    document.getElementById("teComparisonChart").innerHTML = data.models.map((m) => `
-      <div class="te-bar-group">
-        <div class="te-bar-label">
-          <strong>${esc(m.display_name)}</strong>
-          <span class="muted small">Macro-F1: <strong>${m.macro_f1.toFixed(4)}</strong> · Bal Acc: ${m.balanced_accuracy.toFixed(4)} · Acc: ${m.accuracy.toFixed(4)}</span>
-        </div>
-        <div class="te-bar-track"><div class="te-bar-fill te-fill-f1" style="width:${Math.round(m.macro_f1 * 100)}%"></div></div>
-        <div class="te-bar-track"><div class="te-bar-fill te-fill-bal" style="width:${Math.round(m.balanced_accuracy * 100)}%"></div></div>
-        <div class="te-bar-track"><div class="te-bar-fill te-fill-acc" style="width:${Math.round(m.accuracy * 100)}%"></div></div>
-      </div>
-    `).join("");
+  renderTeMetricChart(activeTeMetric);
 
     document.getElementById("teComparisonTableBody").innerHTML = data.models.map((m) => `
       <tr>
@@ -2927,6 +3696,7 @@
     try {
       const data = await apiJson("/api/v1/research/temporal-evaluation");
       renderTemporalEvaluationDashboard(data);
+      loadFinalValidationSection();
     } catch (err) {
       if (handleAuthExpired(err)) return;
       document.getElementById("temporalEvalContent").hidden = true;
