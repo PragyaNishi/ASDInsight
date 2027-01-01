@@ -45,7 +45,7 @@
 | `ASDINSIGHT_APP__SESSION_COOKIE_SECURE` | `true` | HTTPS-only cookies + enables `Strict-Transport-Security` |
 | `ASDINSIGHT_APP__CSRF_ENABLED` | `true` | Double-submit `X-CSRF-Token` validation |
 | `ASDINSIGHT_APP__ALLOW_PUBLIC_DEMO_ANALYSIS` | `false` | Forces guest session cookie before running synthetic demo |
-| `ASDINSIGHT_APP__ALLOWED_HOSTS` | `.onrender.com,localhost,127.0.0.1` | Explicit `TrustedHostMiddleware` allowlist *(add your custom domain here if attached)* |
+| `ASDINSIGHT_APP__ALLOWED_HOSTS` | `asdinsight-portfolio.onrender.com,localhost,127.0.0.1` | Exact Starlette `TrustedHostMiddleware` allowlist *(do NOT use Django-style leading-dot `.onrender.com`; Starlette rejects it with `400 Invalid host header`)* |
 | `ASDINSIGHT_APP__DEMO_USER_TTL_HOURS` | `2` | Aggressive cleanup of stale guest accounts |
 | `ASDINSIGHT_APP__SESSION_CLEANUP_INTERVAL_SEC` | `120` | Periodic cleanup cadence |
 | `ASDINSIGHT_APP__AUTH_RATE_LIMIT_MAX_ATTEMPTS` | `20` | Per-IP rate limit on guest session creation |
@@ -76,7 +76,7 @@ docker run --rm -p 8000:8000 \
 ```
 
 - **Runtime:** `python:3.11-slim` with `pillow==13.0.0` (eliminates `42/43` vulnerabilities reported in `pillow==12.3.0`; local research workflow remains on Python `3.10`).
-- **Residual dependency advisory (documented, not suppressed):** `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (`medium`, `Pillow ImageMath integer division and modulo can trigger a hardware exception`, `first_patched_version: null` as of `2026-10-16`). `ImageMath` is never imported or called in `src/asdinsight/`, and all untrusted image, TIFF, video, and raw skeleton uploads are blocked server-side (`HTTP 403`) in public portfolio mode.
+- **Residual dependency advisory (documented, not suppressed):** `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (`medium`, `Pillow ImageMath integer division and modulo can trigger a hardware exception`, `first_patched_version: null` as of `2026-10-16`). `ImageMath` is never imported or called in `src/asdinsight/`, `matplotlib`, or `reportlab`, and all untrusted image, TIFF, video, and raw skeleton uploads are blocked server-side (`HTTP 403`) in public portfolio mode. Temporary risk-acceptance record remains pending explicit owner approval before publication.
 - **Why Pillow remains installed:** `matplotlib==3.10.8` (`pillow>=8`) and `reportlab==4.5.1` (`pillow>=9.0.0`) both require Pillow for server-side PDF chart export.
 - **Non-root user:** `asdinsight` (UID `10001`).
 - **Bind command:** `python -m uvicorn asdinsight.web.app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-*} --no-access-log`.

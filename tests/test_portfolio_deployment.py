@@ -222,15 +222,78 @@ def test_docker_and_render_configuration_invariants() -> None:
     assert env_map["ASDINSIGHT_APP__PORTFOLIO_MODE"] == "true"
     assert env_map["ASDINSIGHT_APP__SESSION_COOKIE_SECURE"] == "true"
     assert env_map["ASDINSIGHT_APP__CSRF_ENABLED"] == "true"
-    assert ".onrender.com" in env_map["ASDINSIGHT_APP__ALLOWED_HOSTS"]
+    assert env_map["ASDINSIGHT_APP__ALLOWED_HOSTS"] == "asdinsight-portfolio.onrender.com,localhost,127.0.0.1"
 
 
 def test_env_csv_allowed_hosts_parsing(monkeypatch) -> None:
     monkeypatch.setenv("ASDINSIGHT_APP__PORTFOLIO_MODE", "true")
-    monkeypatch.setenv("ASDINSIGHT_APP__ALLOWED_HOSTS", ".onrender.com,localhost,127.0.0.1")
+    monkeypatch.setenv(
+        "ASDINSIGHT_APP__ALLOWED_HOSTS",
+        "asdinsight-portfolio.onrender.com,localhost,127.0.0.1",
+    )
     cfg = load_app_config()
     assert cfg.app.portfolio_mode is True
-    assert cfg.app.allowed_hosts == [".onrender.com", "localhost", "127.0.0.1"]
+    assert cfg.app.allowed_hosts == [
+        "asdinsight-portfolio.onrender.com",
+        "localhost",
+        "127.0.0.1",
+    ]
+
+
+def test_render_production_host_header_health_and_rejection(tmp_path: Path) -> None:
+    """Confirm exact Render hostname passes TrustedHostMiddleware while .onrender.com and foreign hosts fail."""
+    cfg = load_app_config()
+    prod_app = create_app(
+        app_config=cfg.model_copy(
+            update={
+                "app": cfg.app.model_copy(
+                    update={
+                        "environment": "prod",
+                        "portfolio_mode": True,
+                        "session_cookie_secure": True,
+                        "csrf_enabled": True,
+                        "allowed_hosts": [
+                            "asdinsight-portfolio.onrender.com",
+                            "localhost",
+                            "127.0.0.1",
+                        ],
+                        "temp_dir": tmp_path / "tmp",
+                        "reports_dir": tmp_path / "reports",
+                        "database_path": tmp_path / "portfolio_state.sqlite3",
+                    }
+                )
+            }
+        )
+    )
+    with TestClient(prod_app) as c:
+        # Health check works with no auth/CSRF for exact Render hostname (with/without port) and loopback
+        for host in ("asdinsight-portfolio.onrender.com", "asdinsight-portfolio.onrender.com:10000", "127.0.0.1:10000", "localhost:10000"):
+            r = c.get("/api/v1/health", headers={"Host": host})
+            assert r.status_code == 200, f"Expected 200 for Host={host}, got {r.status_code}"
+            assert r.json()["model_loaded"] is False
+        # Unauthorized/spoofed hostnames rejected
+        for bad_host in ("evil.example.com", "other-app.onrender.com", "10.0.0.5:10000"):
+            r = c.get("/api/v1/health", headers={"Host": bad_host})
+            assert r.status_code == 400, f"Expected 400 for Host={bad_host}, got {r.status_code}"
+
+    # Documented root cause regression: Starlette does NOT match Django-style leading-dot '.onrender.com'
+    legacy_bad_app = create_app(
+        app_config=cfg.model_copy(
+            update={
+                "app": cfg.app.model_copy(
+                    update={
+                        "portfolio_mode": True,
+                        "allowed_hosts": [".onrender.com", "localhost", "127.0.0.1"],
+                        "temp_dir": tmp_path / "tmp2",
+                        "reports_dir": tmp_path / "reports2",
+                        "database_path": tmp_path / "portfolio_state2.sqlite3",
+                    }
+                )
+            }
+        )
+    )
+    with TestClient(legacy_bad_app) as c:
+        assert c.get("/api/v1/health", headers={"Host": "asdinsight-portfolio.onrender.com"}).status_code == 400
 
 
 def test_portfolio_guest_ttl_capacity_report_cap_unique_ids_and_cleanup(tmp_path: Path) -> None:

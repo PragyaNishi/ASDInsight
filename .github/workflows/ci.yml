@@ -99,10 +99,10 @@ jobs:
 
       - name: Run container smoke test suite
         run: |
-          docker run -d --name asdinsight-smoke -p 127.0.0.1:8000:8000 \
-            -e PORT=8000 \
+          docker run -d --name asdinsight-smoke -p 127.0.0.1:10000:10000 \
+            -e PORT=10000 \
             -e ASDINSIGHT_APP__SESSION_COOKIE_SECURE=false \
-            -e ASDINSIGHT_APP__ALLOWED_HOSTS=localhost,127.0.0.1 \
+            -e ASDINSIGHT_APP__ALLOWED_HOSTS=asdinsight-portfolio.onrender.com,localhost,127.0.0.1 \
             asdinsight-portfolio
 
           READY=0
@@ -112,9 +112,9 @@ jobs:
               echo "::error::Container exited early during startup!"
               exit 1
             fi
-            if curl -sf --max-time 2 http://127.0.0.1:8000/api/v1/health > /dev/null; then
+            if curl -sf --max-time 2 -H "Host: asdinsight-portfolio.onrender.com" http://127.0.0.1:10000/api/v1/health > /dev/null; then
               READY=1
-              echo "Container ready after ${i}s"
+              echo "Container ready on Render-simulated PORT=10000 after ${i}s"
               break
             fi
             sleep 1
@@ -126,21 +126,27 @@ jobs:
 
           python3 - <<'PY'
           import http.cookiejar, json, urllib.error, urllib.request
+          BASE = "http://127.0.0.1:10000"
+          RENDER_HOST = "asdinsight-portfolio.onrender.com"
           cj = http.cookiejar.CookieJar()
           op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-          assert op.open("http://127.0.0.1:8000/").status == 200
-          hp = json.loads(op.open("http://127.0.0.1:8000/api/v1/health").read())
+          # Verify Render production Host header succeeds for health & homepage with zero auth/CSRF
+          hp_req = urllib.request.Request(f"{BASE}/api/v1/health", headers={"Host": RENDER_HOST})
+          hp = json.loads(op.open(hp_req).read())
           assert hp["status"] == "ok" and hp["model_loaded"] is False
-          cfg = json.loads(op.open("http://127.0.0.1:8000/api/v1/portfolio/config").read())
+          assert op.open(urllib.request.Request(f"{BASE}/", headers={"Host": RENDER_HOST})).status == 200
+          # Also confirm loopback works
+          assert op.open(f"{BASE}/api/v1/health").status == 200
+          cfg = json.loads(op.open(f"{BASE}/api/v1/portfolio/config").read())
           assert cfg["portfolio_mode"] is True and cfg["live_video_upload_enabled"] is False
-          demo_resp = op.open(urllib.request.Request("http://127.0.0.1:8000/api/v1/auth/demo", method="POST"))
+          demo_resp = op.open(urllib.request.Request(f"{BASE}/api/v1/auth/demo", method="POST"))
           assert demo_resp.status == 200
           sc = " ".join(demo_resp.headers.get_all("Set-Cookie") or []).lower()
           assert "max-age=7200" in sc and "httponly" in sc, sc
           csrf = next(c.value for c in cj if c.name == "asdinsight_csrf")
           hdr = {"X-CSRF-Token": csrf, "Content-Type": "application/json"}
-          s_res = json.loads(op.open(urllib.request.Request("http://127.0.0.1:8000/api/v1/portfolio/analyze-synthetic", method="POST", headers=hdr)).read())
-          pdf_bytes = op.open(f"http://127.0.0.1:8000/api/v1/reports/{s_res['analysis_id']}/pdf").read()
+          s_res = json.loads(op.open(urllib.request.Request(f"{BASE}/api/v1/portfolio/analyze-synthetic", method="POST", headers=hdr)).read())
+          pdf_bytes = op.open(f"{BASE}/api/v1/reports/{s_res['analysis_id']}/pdf").read()
           assert pdf_bytes.startswith(b"%PDF")
           for method, path, body in [
               ("POST", "/api/v1/auth/register", b"{}"),
@@ -152,17 +158,18 @@ jobs:
               ("POST", "/api/v1/research/activity/predict", b"{}"),
           ]:
               try:
-                  op.open(urllib.request.Request(f"http://127.0.0.1:8000{path}", data=body, method=method, headers=hdr))
+                  op.open(urllib.request.Request(f"{BASE}{path}", data=body, method=method, headers=hdr))
                   raise AssertionError(f"Expected 403 for {method} {path}")
               except urllib.error.HTTPError as e:
                   assert e.code == 403, f"Got {e.code} for {method} {path}"
           for url, host, expected in [
-              ("http://127.0.0.1:8000/api/v1/health", "evil.example.com", 400),
-              ("http://127.0.0.1:8000/.env", "127.0.0.1", 404),
+              (f"{BASE}/api/v1/health", "evil.example.com", 400),
+              (f"{BASE}/api/v1/health", "other-app.onrender.com", 400),
+              (f"{BASE}/.env", RENDER_HOST, 404),
           ]:
               try:
                   urllib.request.urlopen(urllib.request.Request(url, headers={"Host": host}))
-                  raise AssertionError(f"Expected {expected} for {url}")
+                  raise AssertionError(f"Expected {expected} for {url} Host={host}")
               except urllib.error.HTTPError as e:
                   assert e.code == expected
           print("DOCKER_SMOKE_ALL_PASSED")

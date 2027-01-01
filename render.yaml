@@ -26,7 +26,7 @@ services:
       - key: ASDINSIGHT_APP__ALLOW_PUBLIC_DEMO_ANALYSIS
         value: "false"
       - key: ASDINSIGHT_APP__ALLOWED_HOSTS
-        value: ".onrender.com,localhost,127.0.0.1"
+        value: asdinsight-portfolio.onrender.com,localhost,127.0.0.1
       - key: ASDINSIGHT_APP__DEMO_USER_TTL_HOURS
         value: "2"
       - key: ASDINSIGHT_APP__SESSION_CLEANUP_INTERVAL_SEC
