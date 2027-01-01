@@ -65,7 +65,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-portfolio.txt
-          pip install --no-deps .
+          pip install --no-deps -e .
           pip install pytest httpx pip-audit
 
       - name: Check Python 3.11 dependency consistency
@@ -89,11 +89,11 @@ jobs:
       - name: Build lean portfolio Docker image
         run: docker build -t asdinsight-portfolio .
 
-      - name: Verify Python 3.11, Pillow 13.0.0, non-root user and excluded artifacts
+      - name: Verify Python 3.11, Pillow 13.0.0, paths, non-root user and excluded artifacts
         run: |
           test "$(docker run --rm --entrypoint id asdinsight-portfolio -u)" = "10001"
           docker run --rm --entrypoint python asdinsight-portfolio -c \
-            "import sys, PIL; assert sys.version_info[:2] == (3, 11), sys.version; assert PIL.__version__ == '13.0.0', PIL.__version__; print('PY_PILLOW_OK', sys.version.split()[0], PIL.__version__)"
+            "import sys, PIL; from asdinsight.config import DEFAULT_APP_CONFIG_PATH; from asdinsight.web.app import STATIC_DIR; assert sys.version_info[:2] == (3, 11), sys.version; assert PIL.__version__ == '13.0.0', PIL.__version__; assert DEFAULT_APP_CONFIG_PATH.is_file(), DEFAULT_APP_CONFIG_PATH; assert (STATIC_DIR / 'index.html').is_file(), STATIC_DIR; print('CONTAINER_SANITY_OK', sys.version.split()[0], PIL.__version__, DEFAULT_APP_CONFIG_PATH, STATIC_DIR)"
           docker run --rm --entrypoint sh asdinsight-portfolio -c \
             'test ! -d /app/data && test ! -d /app/artifacts && test -z "$(find /app -name "*.joblib" -o -name "*.npz" -o -name "*.sqlite*" -o -name ".env")"'
 
@@ -104,10 +104,26 @@ jobs:
             -e ASDINSIGHT_APP__SESSION_COOKIE_SECURE=false \
             -e ASDINSIGHT_APP__ALLOWED_HOSTS=localhost,127.0.0.1 \
             asdinsight-portfolio
+
+          READY=0
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:8000/api/v1/health > /dev/null; then break; fi
+            RUNNING=$(docker inspect -f '{{.State.Running}}' asdinsight-smoke 2>/dev/null || echo "false")
+            if [ "$RUNNING" != "true" ]; then
+              echo "::error::Container exited early during startup!"
+              exit 1
+            fi
+            if curl -sf --max-time 2 http://127.0.0.1:8000/api/v1/health > /dev/null; then
+              READY=1
+              echo "Container ready after ${i}s"
+              break
+            fi
             sleep 1
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "::error::Container did not become ready within 30s"
+            exit 1
+          fi
+
           python3 - <<'PY'
           import http.cookiejar, json, urllib.error, urllib.request
           cj = http.cookiejar.CookieJar()
@@ -117,18 +133,15 @@ jobs:
           assert hp["status"] == "ok" and hp["model_loaded"] is False
           cfg = json.loads(op.open("http://127.0.0.1:8000/api/v1/portfolio/config").read())
           assert cfg["portfolio_mode"] is True and cfg["live_video_upload_enabled"] is False
-          # Guest session with <= 2h Max-Age
           demo_resp = op.open(urllib.request.Request("http://127.0.0.1:8000/api/v1/auth/demo", method="POST"))
           assert demo_resp.status == 200
-          sc = " ".join(demo_resp.headers.get_all("Set-Cookie") or [])
-          assert "Max-Age=7200" in sc and "HttpOnly" in sc
+          sc = " ".join(demo_resp.headers.get_all("Set-Cookie") or []).lower()
+          assert "max-age=7200" in sc and "httponly" in sc, sc
           csrf = next(c.value for c in cj if c.name == "asdinsight_csrf")
           hdr = {"X-CSRF-Token": csrf, "Content-Type": "application/json"}
-          # Synthetic analysis + PDF export
           s_res = json.loads(op.open(urllib.request.Request("http://127.0.0.1:8000/api/v1/portfolio/analyze-synthetic", method="POST", headers=hdr)).read())
           pdf_bytes = op.open(f"http://127.0.0.1:8000/api/v1/reports/{s_res['analysis_id']}/pdf").read()
           assert pdf_bytes.startswith(b"%PDF")
-          # Restricted endpoints fail closed (403)
           for method, path, body in [
               ("POST", "/api/v1/auth/register", b"{}"),
               ("POST", "/api/v1/auth/login", b"{}"),
@@ -143,7 +156,6 @@ jobs:
                   raise AssertionError(f"Expected 403 for {method} {path}")
               except urllib.error.HTTPError as e:
                   assert e.code == 403, f"Got {e.code} for {method} {path}"
-          # Untrusted Host & dotfile rejection
           for url, host, expected in [
               ("http://127.0.0.1:8000/api/v1/health", "evil.example.com", 400),
               ("http://127.0.0.1:8000/.env", "127.0.0.1", 404),
@@ -155,6 +167,18 @@ jobs:
                   assert e.code == expected
           print("DOCKER_SMOKE_ALL_PASSED")
           PY
+
+      - name: Print container diagnostics on failure
+        if: failure()
+        run: |
+          echo "=== CONTAINER STATUS ==="
+          docker inspect -f 'status={{.State.Status}} running={{.State.Running}} exit_code={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' asdinsight-smoke || true
+          echo "=== HEALTH STATUS ==="
+          docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' asdinsight-smoke || true
+          echo "=== PORT MAPPINGS ==="
+          docker port asdinsight-smoke || true
+          echo "=== CONTAINER LOGS ==="
+          docker logs --tail 200 asdinsight-smoke || true
 
       - name: Tear down smoke container
         if: always()

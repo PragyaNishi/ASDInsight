@@ -33,7 +33,8 @@ COPY pyproject.toml ./
 COPY configs ./configs
 COPY src ./src
 
-RUN python -m pip install --no-cache-dir --no-deps . \
+# Editable --no-deps install keeps PROJECT_ROOT=/app so configs/ and src/asdinsight/web/static/ resolve.
+RUN python -m pip install --no-cache-dir --no-deps -e . \
     && groupadd --system --gid 10001 asdinsight \
     && useradd --system --uid 10001 --gid asdinsight --no-create-home --shell /usr/sbin/nologin asdinsight \
     && mkdir -p /tmp/asdinsight_portfolio/tmp /tmp/asdinsight_portfolio/reports /tmp/matplotlib \
@@ -48,4 +49,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 
 # Single worker for bounded RAM under Render Free (512 MB).
 # Binds to 0.0.0.0 and platform-provided $PORT; honors configurable proxy headers.
-CMD ["sh", "-c", "exec python -m uvicorn asdinsight.web.app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-*} --no-access-log"]
+CMD ["sh", "-c", "exec python -m uvicorn asdinsight.web.app:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers 1 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-*}\" --no-access-log"]
