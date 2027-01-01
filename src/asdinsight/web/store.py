@@ -149,6 +149,9 @@ class LocalStateStore:
         now_iso = now.isoformat()
         demo_cutoff_iso = (now - timedelta(hours=demo_ttl_hours)).isoformat()
         with self._lock:
+            before_analyses = int(
+                self._conn.execute("SELECT COUNT(*) FROM analyses").fetchone()[0]
+            )
             cur_sess = self._conn.execute(
                 "DELETE FROM sessions WHERE expires_at_utc < ?",
                 (now_iso,),
@@ -158,18 +161,24 @@ class LocalStateStore:
                 """
                 DELETE FROM users
                 WHERE is_demo = 1
-                  AND created_at_utc < ?
-                  AND NOT EXISTS (
-                      SELECT 1 FROM sessions s WHERE s.user_id = users.user_id
+                  AND (
+                      created_at_utc < ?
+                      OR NOT EXISTS (
+                          SELECT 1 FROM sessions s WHERE s.user_id = users.user_id
+                      )
                   )
                 """,
                 (demo_cutoff_iso,),
             )
             stale_demos = int(cur_demo.rowcount or 0)
+            after_analyses = int(
+                self._conn.execute("SELECT COUNT(*) FROM analyses").fetchone()[0]
+            )
             self._conn.commit()
         return {
             "expired_sessions_deleted": expired_sessions,
             "stale_demo_users_deleted": stale_demos,
+            "demo_analyses_deleted": max(0, before_analyses - after_analyses),
         }
 
     def register_user(
@@ -252,7 +261,31 @@ class LocalStateStore:
         )
         return user, raw_token
 
-    def create_demo_session(self) -> tuple[UserSessionResponse, str]:
+    def create_demo_session(
+        self,
+        *,
+        session_ttl_hours: int = SESSION_TTL_HOURS,
+        max_active_demo_users: int | None = None,
+    ) -> tuple[UserSessionResponse, str]:
+        if max_active_demo_users is not None:
+            now_iso = _utc_now().isoformat()
+            with self._lock:
+                row = self._conn.execute(
+                    """
+                    SELECT COUNT(DISTINCT u.user_id) AS cnt
+                    FROM users u
+                    JOIN sessions s ON s.user_id = u.user_id
+                    WHERE u.is_demo = 1 AND s.expires_at_utc >= ?
+                    """,
+                    (now_iso,),
+                ).fetchone()
+                active_demos = int(row["cnt"]) if row is not None else 0
+            if active_demos >= max_active_demo_users:
+                raise AuthenticationError(
+                    "Temporary guest session capacity reached. Please try again shortly.",
+                    status_code=503,
+                )
+
         demo_id = f"demo_{uuid.uuid4().hex[:10]}"
         demo_email = f"{demo_id}@local-demo.invalid"
         now_iso = _utc_now().isoformat()
@@ -269,7 +302,7 @@ class LocalStateStore:
             )
             self._conn.commit()
 
-        raw_token = self._create_session_unlocked_safe(demo_id)
+        raw_token = self._create_session_unlocked_safe(demo_id, ttl_hours=session_ttl_hours)
         user = UserSessionResponse(
             user_id=demo_id,
             full_name="Local Demo Researcher",
@@ -281,11 +314,13 @@ class LocalStateStore:
         )
         return user, raw_token
 
-    def _create_session_unlocked_safe(self, user_id: str) -> str:
+    def _create_session_unlocked_safe(
+        self, user_id: str, *, ttl_hours: int = SESSION_TTL_HOURS
+    ) -> str:
         raw_token = secrets.token_urlsafe(32)
         token_hash = _hash_session_token(raw_token)
         now = _utc_now()
-        exp = now + timedelta(hours=SESSION_TTL_HOURS)
+        exp = now + timedelta(hours=max(1, int(ttl_hours)))
         with self._lock:
             self._conn.execute(
                 """
@@ -296,6 +331,30 @@ class LocalStateStore:
             )
             self._conn.commit()
         return raw_token
+
+    def enforce_user_report_cap(self, user_id: str, *, max_reports: int) -> int:
+        """Retain at most `max_reports` newest analyses for `user_id` to bound SQLite growth."""
+        cap = max(1, int(max_reports))
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT analysis_id FROM analyses
+                WHERE user_id = ?
+                ORDER BY created_at_utc DESC
+                LIMIT -1 OFFSET ?
+                """,
+                (user_id, cap),
+            ).fetchall()
+            if not rows:
+                return 0
+            stale_ids = [str(r["analysis_id"]) for r in rows]
+            placeholders = ",".join("?" for _ in stale_ids)
+            cur = self._conn.execute(
+                f"DELETE FROM analyses WHERE user_id = ? AND analysis_id IN ({placeholders})",
+                (user_id, *stale_ids),
+            )
+            self._conn.commit()
+            return int(cur.rowcount or 0)
 
     def get_user_for_token(self, raw_token: str | None) -> UserSessionResponse | None:
         if not raw_token:

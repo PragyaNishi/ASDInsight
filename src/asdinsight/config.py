@@ -73,6 +73,22 @@ class AppMetaConfig(BaseModel):
     auth_rate_limit_window_sec: int = Field(default=60, ge=5, le=3600)
     demo_user_ttl_hours: int = Field(default=24, ge=1, le=720)
     session_cleanup_interval_sec: int = Field(default=300, ge=10, le=86400)
+    portfolio_mode: bool = False
+    allowed_hosts: str | list[str] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1", "testserver", "::1"],
+    )
+    max_request_body_kb: int = Field(default=1024, ge=64, le=204800)
+    portfolio_guest_session_ttl_hours: int = Field(default=2, ge=1, le=2)
+    max_active_demo_users: int = Field(default=200, ge=1, le=10000)
+    max_reports_per_demo_user: int = Field(default=15, ge=1, le=200)
+
+    @field_validator("allowed_hosts", mode="after")
+    @classmethod
+    def _parse_allowed_hosts(cls, value: Any) -> list[str]:
+        if isinstance(value, str):
+            hosts = [h.strip() for h in value.split(",") if h.strip()]
+            return hosts or ["localhost"]
+        return [str(h).strip() for h in value if str(h).strip()] or ["localhost"]
 
 
 class VideoConfig(BaseModel):

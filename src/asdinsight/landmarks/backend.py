@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
-import cv2
-import mediapipe as mp
 import numpy as np
 
 from asdinsight.config import LandmarkConfig
@@ -126,6 +124,8 @@ class MediaPipeSolutionsBackend:
     """CPU-first MediaPipe Solutions wrapper for FaceMesh (+Iris), Pose, and Hands."""
 
     def __init__(self, config: LandmarkConfig) -> None:
+        import mediapipe as mp
+
         self._config = config
         self._face_mesh = mp.solutions.face_mesh.FaceMesh(
             static_image_mode=config.static_image_mode,
@@ -164,6 +164,8 @@ class MediaPipeSolutionsBackend:
 
         if image_bgr.dtype != np.uint8:
             image_bgr = np.clip(image_bgr, 0, 255).astype(np.uint8)
+
+        import cv2
 
         image_rgb = np.ascontiguousarray(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB))
 

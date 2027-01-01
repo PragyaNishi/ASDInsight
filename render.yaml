@@ -1,0 +1,49 @@
+# Render Blueprint — ASDInsight Public Portfolio Demo
+# Deploys ONLY the isolated, non-diagnostic portfolio showcase on branch deploy/portfolio-demo.
+# Excludes restricted datasets, raw participant videos, and unverified .joblib model artifacts.
+
+services:
+  - type: web
+    name: asdinsight-portfolio
+    runtime: docker
+    branch: deploy/portfolio-demo
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ASDINSIGHT_APP__ENVIRONMENT
+        value: prod
+      - key: ASDINSIGHT_APP__LOG_LEVEL
+        value: INFO
+      - key: ASDINSIGHT_APP__PORTFOLIO_MODE
+        value: "true"
+      - key: ASDINSIGHT_APP__SESSION_COOKIE_SECURE
+        value: "true"
+      - key: ASDINSIGHT_APP__CSRF_ENABLED
+        value: "true"
+      - key: ASDINSIGHT_APP__ALLOW_PUBLIC_DEMO_ANALYSIS
+        value: "false"
+      - key: ASDINSIGHT_APP__ALLOWED_HOSTS
+        value: ".onrender.com,localhost,127.0.0.1"
+      - key: ASDINSIGHT_APP__DEMO_USER_TTL_HOURS
+        value: "2"
+      - key: ASDINSIGHT_APP__SESSION_CLEANUP_INTERVAL_SEC
+        value: "120"
+      - key: ASDINSIGHT_APP__AUTH_RATE_LIMIT_MAX_ATTEMPTS
+        value: "20"
+      - key: ASDINSIGHT_APP__AUTH_RATE_LIMIT_WINDOW_SEC
+        value: "60"
+      - key: ASDINSIGHT_APP__MAX_REQUEST_BODY_KB
+        value: "512"
+      - key: ASDINSIGHT_APP__TEMP_DIR
+        value: /tmp/asdinsight_portfolio/tmp
+      - key: ASDINSIGHT_APP__REPORTS_DIR
+        value: /tmp/asdinsight_portfolio/reports
+      - key: ASDINSIGHT_APP__DATABASE_PATH
+        value: /tmp/asdinsight_portfolio/portfolio_state.sqlite3
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: PYTHONUNBUFFERED
+        value: "1"

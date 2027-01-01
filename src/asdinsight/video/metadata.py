@@ -5,8 +5,6 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-import cv2
-
 from asdinsight.config import VideoConfig
 from asdinsight.schemas import VideoMetadata
 
@@ -159,6 +157,8 @@ def extract_video_metadata(
 ) -> VideoMetadata:
     """Safely inspect video container headers and verify at least one readable frame."""
     video_path, extension, file_size_bytes = validate_video_file(path, video_config)
+
+    import cv2
 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():

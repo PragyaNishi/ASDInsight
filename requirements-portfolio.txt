@@ -1,0 +1,24 @@
+# Lean runtime dependencies for the public Render Portfolio Demo (Docker image).
+# Intentionally excludes mediapipe (jax/jaxlib/sounddevice/sentencepiece),
+# opencv-contrib-python, and shap (numba/llvmlite) to stay well within Render Free 512 MB RAM.
+# Personal video uploads and live MediaPipe extraction are disabled in portfolio mode.
+# Full local development (including OpenCV QA, MediaPipe, and SHAP) uses: pip install -e ".[dev]"
+
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.15.3
+scikit-learn==1.7.2
+joblib==1.5.3
+matplotlib==3.10.8
+reportlab==4.5.1
+# Latest stable patched Pillow (fixes 42/43 advisories from 12.3.0; requires Python >=3.11).
+# Residual upstream advisory with no stable patch yet: CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9
+# (medium, ImageMath integer div/mod). ImageMath is never imported/called in ASDInsight and all
+# untrusted image/TIFF/video uploads are blocked (HTTP 403) in public portfolio mode.
+pillow==13.0.0
+fastapi==0.162.5
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+pydantic==2.14.4
+pydantic-settings==2.15.0
+pyyaml==6.0.3

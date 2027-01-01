@@ -143,7 +143,11 @@
           <p class="muted small" id="authSubtitle">Access your movement analysis workspace and research reports.</p>
         </div>
 
-        <div class="segmented-tabs" role="tablist" aria-label="Authentication mode">
+        <div id="portfolioModeNotice" class="feedback-banner feedback-success" hidden>
+          Isolated temporary guest session — no personal account or registration required.
+        </div>
+
+        <div class="segmented-tabs" id="authTabs" role="tablist" aria-label="Authentication mode">
           <button type="button" id="tabSignIn" class="seg-btn active" role="tab" aria-selected="true">Sign In</button>
           <button type="button" id="tabCreateAccount" class="seg-btn" role="tab" aria-selected="false">Create Account</button>
         </div>
@@ -179,7 +183,7 @@
           <button type="submit" id="authSubmitBtn" class="btn-primary btn-block">Sign In</button>
         </form>
 
-        <div class="divider-or"><span>or local demonstration</span></div>
+        <div class="divider-or" id="authDivider"><span>or local demonstration</span></div>
 
         <button type="button" id="demoAuthBtn" class="btn-secondary btn-block">
           Continue in Local Demo Mode
@@ -594,6 +598,21 @@
             </p>
             <div class="mt-14"></div>
 
+            <div id="portfolioVideoPanel" class="qa-result-box" hidden>
+              <div class="qa-box-head">
+                <h4>Interactive Synthetic Demonstration</h4>
+                <span class="status-pill pill-seafoam">No Personal Uploads</span>
+              </div>
+              <p class="muted small">
+                Personal video uploads and raw skeleton files are disabled on the public website to protect privacy.
+                Run the built-in non-person synthetic demonstration sequence to explore movement measurements, results, and PDF, HTML, or JSON report export.
+              </p>
+              <div id="portfolioSynthFeedback" class="feedback-banner" hidden></div>
+              <div class="actions-bar mt-8">
+                <button type="button" id="portfolioSynthBtn" class="btn-primary">Run Built-In Synthetic Demo</button>
+              </div>
+            </div>
+
             <form id="videoUploadForm">
               <label class="dropzone" for="videoFileInput" id="videoDropzone">
                 <input id="videoFileInput" type="file" accept=".mp4,.mov,.avi,.webm" />
@@ -671,7 +690,7 @@
           </div>
 
           <!-- Optional Skeleton JSON Research Tool -->
-          <details class="card secondary-details">
+          <details id="skeletonAdvancedBox" class="card secondary-details">
             <summary>Advanced Research Mode: Analyze Pre-Extracted Skeleton Sequence JSON</summary>
             <p class="muted small mt-8">Submit pre-extracted canonical or harmonized upper-body skeleton landmarks strictly in memory (e.g., for testing without a camera).</p>
             <form id="skeletonUploadForm">

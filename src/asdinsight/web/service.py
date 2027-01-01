@@ -204,6 +204,10 @@ class ScreeningPipelineService:
         self._last_maintenance_ts: float = 0.0
         self._results_cache: OrderedDict[str, tuple[str | None, ScreeningAnalysisResult]] = OrderedDict()
 
+        if self.app_config.app.portfolio_mode:
+            auto_load_bundle = False
+            auto_load_research_activity = False
+
         self.model_bundle: ModelBundle | None = model_bundle
         self.model_state: str = "model_loaded" if self.model_bundle is not None else "no_model_trained"
         self.model_state_reason: str | None = None
@@ -276,10 +280,22 @@ class ScreeningPipelineService:
 
     def get_research_evaluation_report(self) -> ResearchEvaluationResponse:
         """Return verified offline MMASD evaluation metrics & CM (strictly non-diagnostic)."""
+        asd_status = "unavailable" if self.model_bundle is None else "loaded"
+        if self.app_config.app.portfolio_mode:
+            return ResearchEvaluationResponse(
+                available=False,
+                status="evaluation_missing",
+                status_message=(
+                    "Legacy v1 evaluation artifact is excluded from public cloud portfolio mode "
+                    "pending dataset redistribution confirmation. Run locally with authorized "
+                    "research artifacts to inspect the full legacy v1 evaluation."
+                ),
+                asd_diagnostic_model_status=asd_status,
+                disclaimer=RESEARCH_ACTIVITY_DISCLAIMER,
+            )
         report = load_research_evaluation_report(
             expected_feature_schema_version=self.app_config.features.schema_version,
         )
-        asd_status = "unavailable" if self.model_bundle is None else "loaded"
         return report.model_copy(update={"asd_diagnostic_model_status": asd_status})
 
     def list_research_activity_analyses_for_user(
@@ -491,6 +507,10 @@ class ScreeningPipelineService:
 
     def get_dataset_inventory(self) -> list[DatasetInfoSummary]:
         """Inspect real local raw dataset availability alongside documented cohort boundaries."""
+        if self.app_config.app.portfolio_mode:
+            from asdinsight.web.portfolio_data import get_portfolio_dataset_inventory
+
+            return get_portfolio_dataset_inventory()
         raw_root = _resolve_path(self.training_config.datasets.raw_data_dir)
         specs: list[tuple[DatasetSourceName, str, str, str, str, str]] = [
             (
@@ -1102,7 +1122,11 @@ class ScreeningPipelineService:
             if (raw_sample_id and _SAFE_ANALYSIS_ID_RE.match(raw_sample_id))
             else uuid.uuid4().hex[:12]
         )
-        safe_source_name = sanitize_filename(raw_sample_id) if raw_sample_id else "skeleton_sequence.json"
+        safe_source_name = (
+            "synthetic_verification_sequence.json"
+            if raw_sample_id.startswith("synth-")
+            else (sanitize_filename(raw_sample_id) if raw_sample_id else "skeleton_sequence.json")
+        )
         lm_cfg = self.app_config.landmarks
 
         t0 = time.perf_counter()

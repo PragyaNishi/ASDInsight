@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, deploy/portfolio-demo]
   pull_request:
-    branches: [main]
+    branches: [main, deploy/portfolio-demo]
 
 permissions:
   contents: read
@@ -47,3 +47,115 @@ jobs:
 
       - name: Run automated test suite
         run: python -m pytest -q
+
+  portfolio-py311-audit:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/deploy/portfolio-demo' || github.base_ref == 'deploy/portfolio-demo'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lean portfolio dependencies (Python 3.11)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-portfolio.txt
+          pip install --no-deps .
+          pip install pytest httpx pip-audit
+
+      - name: Check Python 3.11 dependency consistency
+        run: python -m pip check
+
+      - name: Run deployment regression tests on Python 3.11
+        run: python -m pytest tests/test_portfolio_deployment.py -q
+
+      - name: Run full resolved transitive pip-audit (no suppressions)
+        run: python -m pip_audit -r requirements-portfolio.txt --format columns
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/deploy/portfolio-demo' || github.base_ref == 'deploy/portfolio-demo'
+    needs: verify
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build lean portfolio Docker image
+        run: docker build -t asdinsight-portfolio .
+
+      - name: Verify Python 3.11, Pillow 13.0.0, non-root user and excluded artifacts
+        run: |
+          test "$(docker run --rm --entrypoint id asdinsight-portfolio -u)" = "10001"
+          docker run --rm --entrypoint python asdinsight-portfolio -c \
+            "import sys, PIL; assert sys.version_info[:2] == (3, 11), sys.version; assert PIL.__version__ == '13.0.0', PIL.__version__; print('PY_PILLOW_OK', sys.version.split()[0], PIL.__version__)"
+          docker run --rm --entrypoint sh asdinsight-portfolio -c \
+            'test ! -d /app/data && test ! -d /app/artifacts && test -z "$(find /app -name "*.joblib" -o -name "*.npz" -o -name "*.sqlite*" -o -name ".env")"'
+
+      - name: Run container smoke test suite
+        run: |
+          docker run -d --name asdinsight-smoke -p 127.0.0.1:8000:8000 \
+            -e PORT=8000 \
+            -e ASDINSIGHT_APP__SESSION_COOKIE_SECURE=false \
+            -e ASDINSIGHT_APP__ALLOWED_HOSTS=localhost,127.0.0.1 \
+            asdinsight-portfolio
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/api/v1/health > /dev/null; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          import http.cookiejar, json, urllib.error, urllib.request
+          cj = http.cookiejar.CookieJar()
+          op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+          assert op.open("http://127.0.0.1:8000/").status == 200
+          hp = json.loads(op.open("http://127.0.0.1:8000/api/v1/health").read())
+          assert hp["status"] == "ok" and hp["model_loaded"] is False
+          cfg = json.loads(op.open("http://127.0.0.1:8000/api/v1/portfolio/config").read())
+          assert cfg["portfolio_mode"] is True and cfg["live_video_upload_enabled"] is False
+          # Guest session with <= 2h Max-Age
+          demo_resp = op.open(urllib.request.Request("http://127.0.0.1:8000/api/v1/auth/demo", method="POST"))
+          assert demo_resp.status == 200
+          sc = " ".join(demo_resp.headers.get_all("Set-Cookie") or [])
+          assert "Max-Age=7200" in sc and "HttpOnly" in sc
+          csrf = next(c.value for c in cj if c.name == "asdinsight_csrf")
+          hdr = {"X-CSRF-Token": csrf, "Content-Type": "application/json"}
+          # Synthetic analysis + PDF export
+          s_res = json.loads(op.open(urllib.request.Request("http://127.0.0.1:8000/api/v1/portfolio/analyze-synthetic", method="POST", headers=hdr)).read())
+          pdf_bytes = op.open(f"http://127.0.0.1:8000/api/v1/reports/{s_res['analysis_id']}/pdf").read()
+          assert pdf_bytes.startswith(b"%PDF")
+          # Restricted endpoints fail closed (403)
+          for method, path, body in [
+              ("POST", "/api/v1/auth/register", b"{}"),
+              ("POST", "/api/v1/auth/login", b"{}"),
+              ("POST", "/api/v1/analyze/video", b""),
+              ("POST", "/api/v1/analyze/skeleton", b"{}"),
+              ("GET", "/api/v1/research/offline/samples", None),
+              ("POST", "/api/v1/research/offline/predict", b"{}"),
+              ("POST", "/api/v1/research/activity/predict", b"{}"),
+          ]:
+              try:
+                  op.open(urllib.request.Request(f"http://127.0.0.1:8000{path}", data=body, method=method, headers=hdr))
+                  raise AssertionError(f"Expected 403 for {method} {path}")
+              except urllib.error.HTTPError as e:
+                  assert e.code == 403, f"Got {e.code} for {method} {path}"
+          # Untrusted Host & dotfile rejection
+          for url, host, expected in [
+              ("http://127.0.0.1:8000/api/v1/health", "evil.example.com", 400),
+              ("http://127.0.0.1:8000/.env", "127.0.0.1", 404),
+          ]:
+              try:
+                  urllib.request.urlopen(urllib.request.Request(url, headers={"Host": host}))
+                  raise AssertionError(f"Expected {expected} for {url}")
+              except urllib.error.HTTPError as e:
+                  assert e.code == expected
+          print("DOCKER_SMOKE_ALL_PASSED")
+          PY
+
+      - name: Tear down smoke container
+        if: always()
+        run: docker rm -f asdinsight-smoke || true

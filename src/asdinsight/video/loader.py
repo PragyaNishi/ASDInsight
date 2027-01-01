@@ -8,8 +8,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import cv2
+if TYPE_CHECKING:
+    import cv2
 
 from asdinsight.config import AppConfig, load_app_config
 from asdinsight.schemas import VideoMetadata
@@ -67,6 +69,8 @@ def open_video_stream(
     cfg = config if config is not None else load_app_config()
     resolved_id = video_id or uuid.uuid4().hex[:12]
     video_path = Path(path)
+    import cv2
+
     cap: cv2.VideoCapture | None = None
 
     try:

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -60,6 +61,12 @@ from asdinsight.schemas import (
     UserSessionResponse,
     VideoQualityCheckResponse,
 )
+from asdinsight.web.portfolio_data import (
+    build_synthetic_verification_request,
+    get_portfolio_final_validation,
+    get_portfolio_models_registry,
+    get_portfolio_temporal_evaluation,
+)
 from asdinsight.web.service import ScreeningPipelineService, UploadValidationError
 from asdinsight.web.store import (
     SESSION_COOKIE_NAME,
@@ -83,9 +90,24 @@ _ANALYSIS_AUTH_PATHS = frozenset(
         "/api/v1/analyze/video/quality-check",
         "/api/v1/analyze/video",
         "/api/v1/analyze/skeleton",
+        "/api/v1/portfolio/analyze-synthetic",
         "/api/v1/reports/pdf",
         "/api/v1/research/activity/predict",
         "/api/v1/research/offline/predict",
+    }
+)
+_PORTFOLIO_BLOCKED_PATHS = frozenset(
+    {
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+        "/api/v1/analyze/video/quality-check",
+        "/api/v1/analyze/video",
+        "/api/v1/analyze/skeleton",
+        "/api/v1/reports/pdf",
+        "/api/v1/research/offline/samples",
+        "/api/v1/research/offline/predict",
+        "/api/v1/research/activity/predict",
+        "/api/v1/research/activity/analyses",
     }
 )
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -228,13 +250,18 @@ def _enforce_rate_limit(request: Request, bucket: str) -> None:
         )
 
 
-def _set_session_cookies(response: Response, token: str, *, secure: bool) -> None:
+def _set_session_cookies(
+    response: Response,
+    token: str,
+    *,
+    secure: bool,
+    max_age_sec: int = SESSION_TTL_HOURS * 3600,
+) -> None:
     csrf_token = secrets.token_urlsafe(32)
-    max_age = SESSION_TTL_HOURS * 3600
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
-        max_age=max_age,
+        max_age=max_age_sec,
         httponly=True,
         samesite="lax",
         secure=secure,
@@ -242,7 +269,7 @@ def _set_session_cookies(response: Response, token: str, *, secure: bool) -> Non
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
         value=csrf_token,
-        max_age=max_age,
+        max_age=max_age_sec,
         httponly=False,  # Intentionally readable by same-origin JS for double-submit header.
         samesite="lax",
         secure=secure,
@@ -276,6 +303,67 @@ def _fetch_authorized_report(
     if result is None:
         raise HTTPException(status_code=404, detail=f"Analysis '{clean_id}' not found.")
     return result
+
+
+class _StreamBodySizeLimitMiddleware:
+    """Pure ASGI body-byte limiter enforcing max request size even for chunked/streamed requests."""
+
+    def __init__(self, app: Any, *, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max(1024, int(max_bytes))
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http" or scope.get("method") not in _STATE_CHANGING_METHODS:
+            await self.app(scope, receive, send)
+            return
+
+        # Fast-reject declared oversized Content-Length before reading body.
+        for k, v in scope.get("headers") or []:
+            if k.lower() == b"content-length":
+                try:
+                    if int(v.decode("latin-1")) > self.max_bytes:
+                        resp = JSONResponse(
+                            status_code=413,
+                            content={"detail": f"Request payload exceeds portfolio demo limit ({self.max_bytes // 1024} KB)."},
+                        )
+                        await resp(scope, receive, send)
+                        return
+                except ValueError:
+                    resp = JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+                    await resp(scope, receive, send)
+                    return
+
+        bytes_seen = 0
+        chunks: list[dict[str, Any]] = []
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                chunks.append(message)
+                break
+            body = message.get("body", b"")
+            bytes_seen += len(body)
+            if bytes_seen > self.max_bytes:
+                resp = JSONResponse(
+                    status_code=413,
+                    content={"detail": f"Request payload exceeds portfolio demo limit ({self.max_bytes // 1024} KB)."},
+                )
+                await resp(scope, receive, send)
+                return
+            chunks.append(message)
+            if not message.get("more_body", False):
+                break
+
+        idx = 0
+
+        async def replay_receive() -> dict[str, Any]:
+            nonlocal idx
+            if idx < len(chunks):
+                msg = chunks[idx]
+                idx += 1
+                return msg
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_receive, send)
 
 
 def create_app(
@@ -315,11 +403,50 @@ def create_app(
         max_attempts=app_meta.auth_rate_limit_max_attempts,
         window_sec=app_meta.auth_rate_limit_window_sec,
     )
+    if app_meta.portfolio_mode:
+        application.add_middleware(
+            _StreamBodySizeLimitMiddleware,
+            max_bytes=app_meta.max_request_body_kb * 1024,
+        )
+    application.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=list(app_meta.allowed_hosts),
+    )
 
     @application.middleware("http")
     async def security_and_csrf_middleware(request: Request, call_next: Any) -> Response:
         svc: ScreeningPipelineService = request.app.state.service
         svc.run_maintenance_cleanup(force=False)
+        is_portfolio = svc.app_config.app.portfolio_mode
+
+        # Reject oversized payloads fast in public portfolio mode before buffering into RAM.
+        if is_portfolio and request.method in _STATE_CHANGING_METHODS:
+            raw_len = request.headers.get("content-length")
+            if raw_len is not None:
+                try:
+                    content_len = int(raw_len)
+                except ValueError:
+                    return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+                max_bytes = svc.app_config.app.max_request_body_kb * 1024
+                if content_len > max_bytes:
+                    return JSONResponse(
+                        status_code=413,
+                        content={"detail": f"Request payload exceeds portfolio demo limit ({svc.app_config.app.max_request_body_kb} KB)."},
+                    )
+
+        # Enforce strict public portfolio mode boundaries server-side (zero personal data /
+        # zero personal video uploads / zero unverified model binaries).
+        if is_portfolio and request.url.path in _PORTFOLIO_BLOCKED_PATHS:
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": (
+                        "Disabled in public portfolio mode. Use an isolated guest session ('Get Started') "
+                        "and the built-in non-person synthetic verification sequence; personal uploads, "
+                        "personal accounts, and unverified research model binaries are blocked online."
+                    )
+                },
+            )
 
         if (
             svc.app_config.app.csrf_enabled
@@ -340,7 +467,7 @@ def create_app(
         if (
             request.method == "POST"
             and request.url.path in _ANALYSIS_AUTH_PATHS
-            and not svc.app_config.app.allow_public_demo_analysis
+            and (is_portfolio or not svc.app_config.app.allow_public_demo_analysis)
             and _optional_user(request, svc) is None
         ):
             return JSONResponse(
@@ -352,6 +479,17 @@ def create_app(
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        )
+        if svc.app_config.app.session_cookie_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         if request.url.path in {"/", "/favicon.ico"} or request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store, max-age=0"
             response.headers["Pragma"] = "no-cache"
@@ -370,6 +508,37 @@ def create_app(
     @application.get("/favicon.ico", include_in_schema=False)
     async def serve_favicon() -> Response:
         return Response(content=_FAVICON_SVG, media_type="image/svg+xml")
+
+    @application.get("/api/v1/portfolio/config")
+    async def portfolio_config(request: Request) -> dict[str, Any]:
+        """Return public non-sensitive runtime capability flags so the UI adapts cleanly."""
+        svc = _get_service(request)
+        pm = svc.app_config.app.portfolio_mode
+        return {
+            "portfolio_mode": pm,
+            "registration_enabled": not pm,
+            "login_enabled": not pm,
+            "live_video_upload_enabled": not pm,
+            "raw_skeleton_upload_enabled": not pm,
+            "offline_model_inference_enabled": not pm,
+            "synthetic_demo_enabled": True,
+            "precomputed_research_summaries": pm,
+            "demo_user_ttl_hours": svc.app_config.app.demo_user_ttl_hours,
+        }
+
+    @application.post("/api/v1/portfolio/analyze-synthetic", response_model=ScreeningAnalysisResult)
+    async def portfolio_analyze_synthetic(request: Request) -> ScreeningAnalysisResult:
+        """Run the real in-memory behavioral pipeline on the built-in non-person synthetic sequence."""
+        svc = _get_service(request)
+        user = _require_user(request, svc)
+        payload = build_synthetic_verification_request()
+        res = svc.analyze_skeleton_payload(payload, user_id=user.user_id)
+        if svc.app_config.app.portfolio_mode and user.is_demo:
+            svc.store.enforce_user_report_cap(
+                user.user_id,
+                max_reports=svc.app_config.app.max_reports_per_demo_user,
+            )
+        return res
 
     @application.get("/api/v1/health", response_model=HealthResponse)
     async def health(request: Request) -> HealthResponse:
@@ -425,8 +594,31 @@ def create_app(
     async def auth_demo(request: Request, response: Response) -> UserSessionResponse:
         _enforce_rate_limit(request, "demo")
         svc = _get_service(request)
-        user, raw_token = svc.store.create_demo_session()
-        _set_session_cookies(response, raw_token, secure=svc.app_config.app.session_cookie_secure)
+        app_cfg = svc.app_config.app
+        if app_cfg.portfolio_mode:
+            svc.run_maintenance_cleanup(force=True)
+            guest_ttl = min(app_cfg.portfolio_guest_session_ttl_hours, 2)
+            max_guests = app_cfg.max_active_demo_users
+        else:
+            guest_ttl = SESSION_TTL_HOURS
+            max_guests = None
+        try:
+            user, raw_token = svc.store.create_demo_session(
+                session_ttl_hours=guest_ttl,
+                max_active_demo_users=max_guests,
+            )
+        except AuthenticationError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=str(exc),
+                headers={"Retry-After": "60"} if exc.status_code == 503 else None,
+            ) from exc
+        _set_session_cookies(
+            response,
+            raw_token,
+            secure=app_cfg.session_cookie_secure,
+            max_age_sec=guest_ttl * 3600,
+        )
         return user
 
     @application.post("/api/v1/auth/logout")
@@ -498,6 +690,8 @@ def create_app(
         svc = _get_service(request)
         _ = _require_user(request, svc)
         asd_status = "unavailable" if svc.model_bundle is None else "loaded"
+        if svc.app_config.app.portfolio_mode:
+            return get_portfolio_temporal_evaluation(asd_diagnostic_model_status=asd_status)
         return load_temporal_evaluation_dashboard(asd_diagnostic_model_status=asd_status)
 
     @application.get(
@@ -508,6 +702,8 @@ def create_app(
         svc = _get_service(request)
         _ = _require_user(request, svc)
         asd_status = "unavailable" if svc.model_bundle is None else "loaded"
+        if svc.app_config.app.portfolio_mode:
+            return get_portfolio_final_validation(asd_diagnostic_model_status=asd_status)
         res = load_final_validation_report()
         return res.model_copy(update={"asd_diagnostic_model_status": asd_status})
 
@@ -524,6 +720,8 @@ def create_app(
         svc = _get_service(request)
         _ = _require_user(request, svc)
         asd_status = "unavailable" if svc.model_bundle is None else "loaded"
+        if svc.app_config.app.portfolio_mode:
+            return get_portfolio_models_registry(asd_diagnostic_model_status=asd_status)
         off_svc: OfflineResearchService = request.app.state.offline_research_service
         return off_svc.list_models(asd_diagnostic_model_status=asd_status)
 

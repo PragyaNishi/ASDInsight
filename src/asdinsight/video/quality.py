@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from asdinsight.config import AppConfig, load_app_config
@@ -28,6 +27,8 @@ class IncrementalQualityAccumulator:
         self._blur_sum: float = 0.0
 
     def update(self, frame_bgr: np.ndarray) -> None:
+        import cv2
+
         gray = _to_grayscale(frame_bgr)
         self._brightness_sum += float(np.mean(gray))
         self._blur_sum += float(cv2.Laplacian(gray, cv2.CV_64F).var())
@@ -76,6 +77,8 @@ def _to_grayscale(frame_bgr: np.ndarray) -> np.ndarray:
     """Convert a BGR or single-channel image to 2D grayscale."""
     if frame_bgr.ndim == 2:
         return frame_bgr
+    import cv2
+
     return cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
 
 
@@ -92,6 +95,8 @@ def compute_frame_blur(frame_bgr: np.ndarray) -> float:
     if frame_bgr.size == 0:
         raise ValueError("Cannot compute blur of an empty frame")
     gray = _to_grayscale(frame_bgr)
+    import cv2
+
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 

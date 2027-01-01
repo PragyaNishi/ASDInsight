@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import numpy as np
-import shap
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import Pipeline
 
@@ -143,6 +142,8 @@ def explain_tabular_prediction(
                 prep = estimator[:-1]
                 x_for_tree = prep.transform(x_sample)
                 bg_for_tree = prep.transform(bg)
+
+    import shap
 
     if use_tree_explainer and tree_clf is not None:
         explainer = shap.TreeExplainer(tree_clf, data=bg_for_tree)

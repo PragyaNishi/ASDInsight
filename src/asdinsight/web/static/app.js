@@ -46,6 +46,7 @@
   let isQaInFlight = false;
   let previousReportsItems = [];
   let isReportsLoading = false;
+  let portfolioConfig = { portfolio_mode: false, live_video_upload_enabled: true };
   const activeDownloads = new Set();
 
   const authPage = document.getElementById("authPage");
@@ -3760,10 +3761,70 @@
 
   document.getElementById("teRetryBtn").addEventListener("click", loadTemporalEvaluationPage);
 
+  // ---------------- PORTFOLIO MODE ADAPTATION ----------------
+
+  function applyPortfolioModeUi(cfg) {
+    portfolioConfig = cfg || { portfolio_mode: false, live_video_upload_enabled: true };
+    const isPortfolio = Boolean(portfolioConfig.portfolio_mode);
+    const tabs = document.getElementById("authTabs");
+    const form = document.getElementById("authForm");
+    const divider = document.getElementById("authDivider");
+    const pmNotice = document.getElementById("portfolioModeNotice");
+    const demoBtn = document.getElementById("demoAuthBtn");
+    const videoForm = document.getElementById("videoUploadForm");
+    const skelBox = document.getElementById("skeletonAdvancedBox");
+    const portfolioVideoPanel = document.getElementById("portfolioVideoPanel");
+
+    if (tabs) tabs.hidden = isPortfolio;
+    if (form) form.hidden = isPortfolio;
+    if (divider) divider.hidden = isPortfolio;
+    if (pmNotice) pmNotice.hidden = !isPortfolio;
+    if (videoForm) videoForm.hidden = isPortfolio;
+    if (skelBox) skelBox.hidden = isPortfolio;
+    if (portfolioVideoPanel) portfolioVideoPanel.hidden = !isPortfolio;
+
+    if (isPortfolio) {
+      document.getElementById("authTitle").textContent = "Explore ASDInsight";
+      document.getElementById("authSubtitle").textContent = "Interactive non-diagnostic portfolio showcase — no account required.";
+      if (demoBtn) {
+        demoBtn.textContent = "Get Started";
+        demoBtn.className = "btn-primary btn-block";
+      }
+    }
+  }
+
+  const portfolioSynthBtn = document.getElementById("portfolioSynthBtn");
+  if (portfolioSynthBtn) {
+    portfolioSynthBtn.addEventListener("click", async () => {
+      const fb = document.getElementById("portfolioSynthFeedback");
+      if (fb) hideBanner(fb);
+      portfolioSynthBtn.disabled = true;
+      const origText = portfolioSynthBtn.textContent;
+      portfolioSynthBtn.textContent = "Running Synthetic Demo...";
+      try {
+        const res = await apiJson("/api/v1/portfolio/analyze-synthetic", { method: "POST" });
+        renderAnalysisResult(res);
+        navigateTo("resultsView");
+      } catch (err) {
+        if (handleAuthExpired(err)) return;
+        if (fb) showBanner(fb, `Could not run synthetic demo: ${err.message}`);
+      } finally {
+        portfolioSynthBtn.disabled = false;
+        portfolioSynthBtn.textContent = origText;
+      }
+    });
+  }
+
   // ---------------- BOOTSTRAP ----------------
 
   async function init() {
     setAuthMode("signin");
+    try {
+      const cfg = await apiJson("/api/v1/portfolio/config");
+      applyPortfolioModeUi(cfg);
+    } catch {
+      applyPortfolioModeUi({ portfolio_mode: false, live_video_upload_enabled: true });
+    }
     try {
       const user = await apiJson("/api/v1/auth/me");
       await enterAuthenticatedApp(user);

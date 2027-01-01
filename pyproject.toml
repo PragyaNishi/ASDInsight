@@ -7,7 +7,7 @@ name = "asdinsight"
 version = "0.4.0"
 description = "AI-Based Early Screening of Autism Spectrum Indicators Using Video Behavioral Analysis (Non-Diagnostic Research & Decision-Support Prototype)."
 readme = "README.md"
-requires-python = ">=3.10,<3.11"
+requires-python = ">=3.10,<3.12"
 authors = [
     { name = "ASDInsight Contributors" },
 ]

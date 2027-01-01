@@ -1,0 +1,51 @@
+# Exclude version control, local venvs, caches, and tests
+.git
+.github
+.gitignore
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.coverage
+htmlcov
+tests
+
+# Exclude ALL restricted datasets, uploaded media, reports, and local DBs
+data
+uploads
+tmp
+reports
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.pdf
+*.sqlite*
+*.db
+
+# Exclude ALL trained model artifacts and binary files (licensing/redistribution safeguard)
+artifacts
+*.joblib
+*.pkl
+*.onnx
+*.task
+*.tflite
+*.npz
+
+# Exclude secrets and local config files
+.env
+.env.*
+secrets
+*.pem
+*.key
+
+# Exclude documentation and presentations not required at runtime
+docs
+README.md
+CHANGELOG.md
+DEPLOYMENT_GUIDE.md
+*.pptx

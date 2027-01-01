@@ -6,9 +6,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import cv2
 import numpy as np
+
+if TYPE_CHECKING:
+    import cv2
 
 from asdinsight.config import VideoConfig
 from asdinsight.schemas import VideoMetadata
@@ -47,6 +50,8 @@ def resize_frame_preserve_aspect(
     scale = min(max_width / float(width), max_height / float(height))
     new_width = max(1, int(round(width * scale)))
     new_height = max(1, int(round(height * scale)))
+    import cv2
+
     return cv2.resize(frame_bgr, (new_width, new_height), interpolation=cv2.INTER_AREA)
 
 
@@ -131,6 +136,8 @@ def open_video_frame_iterator(
 ) -> Iterator[tuple[Iterator[SampledFrame], SamplingStats]]:
     """Open a single VideoCapture, stream sampled frames, and always release on exit."""
     video_path = Path(path)
+    import cv2
+
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         cap.release()
